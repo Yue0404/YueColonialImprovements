@@ -21,7 +21,9 @@ local function events()
 end
 Events, GameEvents = events(), events()
 local function noop() end
-local diag=setmetatable({}, {__index=function() return noop end})
+logs={}
+local diag=setmetatable({log=function(name) logs[name]=(logs[name] or 0)+1 end},
+    {__index=function() return noop end})
 function YFRETrace() return diag end
 YFRE={byIndex={[42]={ImprovementType="IMPROVEMENT_YFRE_MINE",Index=42}},
     occupationKey="YFRE_OccupationV1", occupation=function() return false end,
@@ -96,11 +98,13 @@ class CityIdentityTests(unittest.TestCase):
 
     def test_first_founding_converts(self):
         self.lua.execute("setup(0,nil); built(); added()")
+        self.check('logs.FOUND_CONFIRMED==nil and logs.FOUND_WAIT==nil')
         self.check('center:GetProperty("YFRE_Generation")==1')
         self.check('tile.imp==9 and tile:GetProperty("YFRE_Origin")==nil')
 
     def test_foreign_conquest_does_not_refound(self):
         self.lua.execute("setup(0,4); city.owner=1; city.id=8; center.owner=1; tile.owner=1; built(); conquer(0); added()")
+        self.check('logs.FOUND_SKIP_CAPTURE==1 and logs.FOUND_CONFIRMED==nil')
         self.check('center:GetProperty("YFRE_Generation")==4')
         self.check('tile.imp==42 and tile:GetProperty("YFRE_Origin")~=nil')
 
@@ -114,11 +118,13 @@ class CityIdentityTests(unittest.TestCase):
             city.owner=2;city.id=10;center.owner=2;tile.owner=2
             built();conquer(0);added()
         """)
+        self.check('logs.FOUND_SKIP_CAPTURE==2 and logs.FOUND_WAIT==1 and logs.FOUND_CANCEL_CONQUER==1 and logs.FOUND_CONFIRMED==nil')
         self.check('center:GetProperty("YFRE_Generation")==4')
         self.check('tile.imp==42 and tile:GetProperty("YFRE_Origin")~=nil')
 
     def test_rebuild_same_site_without_conquest(self):
         self.lua.execute("setup(0,4); built(); added()")
+        self.check('logs.FOUND_CONFIRMED==1 and logs.FOUND_CANCEL_CONQUER==nil')
         self.check('center:GetProperty("YFRE_Generation")==5')
         self.check('tile.imp==9 and tile:GetProperty("YFRE_Origin")==nil')
 
