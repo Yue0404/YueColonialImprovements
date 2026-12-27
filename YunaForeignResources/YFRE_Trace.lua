@@ -145,19 +145,46 @@ function YFRETrace(layer)
         local ctrl=read(center,"GetProperty","YFRE_OccupationSource")
         local indices=Map.GetCityPlots and read(Map.GetCityPlots(),"GetPurchasedPlots",c)
         local list,colonies={},{}
+        local scope="unavailable"
+        local function add(n)
+            list[#list+1]=n
+            local p=Map.GetPlotByIndex(n)
+            if p and p:GetProperty("YFRE_Origin") then colonies[#colonies+1]=n end
+        end
         if type(indices)=="table" then
             for _,n in pairs(indices) do
-                if type(n)=="number" then
-                    list[#list+1]=n
-                    local p=Map.GetPlotByIndex(n)
-                    if p and p:GetProperty("YFRE_Origin") then colonies[#colonies+1]=n end
-                end
+                if type(n)=="number" then add(n) end
             end
-            table.sort(list);table.sort(colonies)
+            if #list>0 then scope="full" end
         end
-        local count=type(indices)=="table" and #list or "NA"
+        -- 玩法层可能没有 GetPurchasedPlots。仅对当前采样城市检查三环内的地块。
+        -- 三环外的领土不在此清单中，数量也只代表这个范围。
+        if scope~="full" and layer=="GP" and center and Map.GetPlotXYWithRangeCheck
+            and Cities and Cities.GetPlotPurchaseCity then
+            list,colonies={},{}
+            local seen={}
+            local ok=pcall(function()
+                for dx=-3,3 do
+                    for dy=-3,3 do
+                        local p=Map.GetPlotXYWithRangeCheck(center:GetX(),center:GetY(),dx,dy,3)
+                        if p and p:GetOwner()==id and not seen[p:GetIndex()] then
+                            seen[p:GetIndex()]=true
+                            local host=Cities.GetPlotPurchaseCity(p)
+                            if host and host:GetOwner()==id and host:GetID()==cid
+                                and read(location(host),"GetIndex")==read(center,"GetIndex") then
+                                add(p:GetIndex())
+                            end
+                        end
+                    end
+                end
+            end)
+            if ok and #list>0 then scope="radius3"
+            else list,colonies={},{} end
+        end
+        table.sort(list);table.sort(colonies)
+        local count=scope~="unavailable" and #list or "NA"
         local sig=table.concat({word(read(center,"GetIndex")),word(pop),word(occ),word(saved),word(ctrl),
-            word(number(cap)),word(count),table.concat(list,","),table.concat(colonies,",")},"/")
+            word(number(cap)),word(scope),word(count),table.concat(list,","),table.concat(colonies,",")},"/")
         if entry then
             if not force and entry.last==sig then return end
             entry.last=sig;entry.center=read(center,"GetIndex")
@@ -165,10 +192,10 @@ function YFRETrace(layer)
         write("CITY","via",reason,"id",id,"city",cid,"center",read(center,"GetIndex"),"pop",pop,
             "capital",number(cap),"capCenter",read(location(cap),"GetIndex"),"founder",read(c,"GetOriginalOwner"),
             "gen",read(center,"GetProperty","YFRE_Generation"),"occ",occ,"prior",previous,
-            "saved",saved,"control",ctrl,"count",count,"colonies",table.concat(colonies,","))
+            "saved",saved,"control",ctrl,"scope",scope,"count",count,"colonies",table.concat(colonies,","))
         for first=1,#list,18 do
             write("LAND","via",reason,"id",id,"city",cid,"center",read(center,"GetIndex"),
-                "start",first,"plots",table.concat(list,",",first,math.min(first+17,#list)))
+                "scope",scope,"start",first,"plots",table.concat(list,",",first,math.min(first+17,#list)))
         end
         for _,n in ipairs(colonies) do D.plot("CITY_COLONY",Map.GetPlotByIndex(n),"via",reason,"city",cid) end
     end
@@ -239,7 +266,7 @@ function YFRETrace(layer)
         D.bind("UnitOperationDeactivated",function(...) operation("end",...) end)
         D.bind("CityTileOwnershipChanged",function(id,cid,...)
             D.event("TILE_OWNER",id,cid,...)
-            if cities[tostring(id).."/"..tostring(cid)] then D.city("tile-owner",id,cid,false,false) end
+            if layer=="GP" or cities[tostring(id).."/"..tostring(cid)] then D.city("tile-owner",id,cid,false,false) end
             if layer=="GP" and tileCount>0 then pollTiles("tile-owner",false) end
         end)
         D.bind("CityPopulationChanged",function(id,cid,...)

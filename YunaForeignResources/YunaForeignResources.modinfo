@@ -16,7 +16,6 @@
     <UpdateText id="YFRE_Text"><File>YFRE_Text.xml</File></UpdateText>
     <UpdateIcons id="YFRE_Icons"><Properties><LoadOrder>10000</LoadOrder></Properties><File>YFRE_Icons.sql</File></UpdateIcons>
     <ImportFiles id="YFRE_Common"><File>YFRE_Trace.lua</File><File>YFRE_Rules.lua</File><File>YFRE_UnitPanel.lua</File><File>YFRE_PlotInfo.lua</File></ImportFiles>
-    <ImportFiles id="YFRE_Common"><File>YFRE_Rules.lua</File><File>YFRE_UnitPanel.lua</File><File>YFRE_PlotInfo.lua</File></ImportFiles>
     <AddGameplayScripts id="YFRE_Gameplay"><File>YFRE_Gameplay.lua</File></AddGameplayScripts>
     <ReplaceUIScript id="YFRE_UnitPanel">
       <Properties><LoadOrder>900000</LoadOrder><LuaContext>UnitPanel</LuaContext><LuaReplace>YFRE_UnitPanel.lua</LuaReplace></Properties>
@@ -31,7 +30,6 @@
     <File>YFRE_Text.xml</File>
     <File>YFRE.dep</File>
     <File>YFRE_Trace.lua</File><File>YFRE_Rules.lua</File>
-    <File>YFRE_Rules.lua</File>
     <File>YFRE_Gameplay.lua</File>
     <File>YFRE_UnitPanel.lua</File><File>YFRE_PlotInfo.lua</File>
   </Files>
