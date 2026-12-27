@@ -361,12 +361,35 @@ local function initialPlots(city)
     end
 end
 
-local function founded(id,cityID,x,y)
-    D.log("FOUNDED","id",id,"city",cityID,"x",x,"y",y)
+-- 已有建城代次的市中心可能在易主时再次收到 CityBuilt。
+-- 待确认项只保存编号，避免在城市对象易主后继续使用旧对象。
+local pendingFoundings, pendingFoundingCount = {}, 0
+local maxPendingFoundings = 128
+
+local function foundingKey(center,id,cityID)
+    return table.concat({center:GetIndex(),id,cityID},"|")
+end
+
+local function clearFounding(key)
+    if pendingFoundings[key] then
+        pendingFoundings[key] = nil
+        pendingFoundingCount = pendingFoundingCount - 1
+    end
+end
+
+local function expireFoundings()
+    local turn = Game.GetCurrentGameTurn()
+    for key,item in pairs(pendingFoundings) do
+        if turn > item.turn + 1 then
+            D.log("FOUND_EXPIRED","center",item.center,"id",item.id,"city",item.city)
+            clearFounding(key)
+        end
+    end
+end
+
+local function finishFounding(id,cityID,x,y,center)
     D.city("found-before",id,cityID,true,true)
     D.near(x,y,cityID)
-    local center = Map.GetPlot(x,y)
-    if not center then return end
     D.plot("FOUND_CENTER",center)
     settle(center)
     center:SetProperty(rules.occupationKey,nil)
@@ -376,6 +399,55 @@ local function founded(id,cityID,x,y)
     if city and city:GetOwner() == id and isMajor(id) then initialPlots(city) end
     D.city("found-after",id,cityID,true,true)
     D.pulse("found",false)
+end
+
+local function founded(id,cityID,x,y)
+    D.log("FOUNDED","id",id,"city",cityID,"x",x,"y",y)
+    local center = Map.GetPlot(x,y)
+    if not center or id == nil or cityID == nil then return end
+    local city = CityManager.GetCityAt(x,y)
+    local founder = city and city:GetOriginalOwner()
+    if founder and founder >= 0 and founder ~= id then
+        D.log("FOUND_SKIP_CAPTURE","center",center:GetIndex(),"id",id,"city",cityID,"founder",founder)
+        return
+    end
+    local generation = center:GetProperty(generationKey) or 0
+    if generation == 0 then
+        finishFounding(id,cityID,x,y,center)
+        return
+    end
+    -- 创始人收复与同址重建都可能出现。等同一城市加入地图后再判断。
+    expireFoundings()
+    local key = foundingKey(center,id,cityID)
+    if pendingFoundings[key] then
+        D.log("FOUND_DUPLICATE","center",center:GetIndex(),"id",id,"city",cityID)
+        return
+    end
+    if pendingFoundingCount >= maxPendingFoundings then
+        D.log("FOUND_PENDING_LIMIT","center",center:GetIndex(),"id",id,"city",cityID)
+        return
+    end
+    pendingFoundings[key] = {center=center:GetIndex(),id=id,city=cityID,
+        generation=generation,turn=Game.GetCurrentGameTurn()}
+    pendingFoundingCount = pendingFoundingCount + 1
+    D.log("FOUND_WAIT","center",center:GetIndex(),"id",id,"city",cityID,"generation",generation)
+end
+
+local function confirmFounding(center,id,cityID,x,y)
+    if id == nil or cityID == nil then return end
+    local key = foundingKey(center,id,cityID)
+    local item = pendingFoundings[key]
+    if not item then return end
+    clearFounding(key)
+    local city = CityManager.GetCityAt(x,y)
+    if not city or city:GetOwner() ~= id or city:GetID() ~= cityID
+        or city:GetOriginalOwner() ~= id
+        or (center:GetProperty(generationKey) or 0) ~= item.generation then
+        D.log("FOUND_CONFIRM_SKIP","center",center:GetIndex(),"id",id,"city",cityID)
+        return
+    end
+    D.log("FOUND_CONFIRMED","center",center:GetIndex(),"id",id,"city",cityID)
+    finishFounding(id,cityID,x,y,center)
 end
 
 local function release(plot,pillaged)
@@ -603,6 +675,13 @@ local function conquered(id,previous,cityID,x,y)
     D.city("conquer",id,cityID,true,true)
     D.pulse("conquer",true)
     local center = Map.GetPlot(x,y)
+    if center and id ~= nil and cityID ~= nil then
+        local key = foundingKey(center,id,cityID)
+        if pendingFoundings[key] then
+            D.log("FOUND_CANCEL_CONQUER","center",center:GetIndex(),"id",id,"city",cityID,"prior",previous)
+            clearFounding(key)
+        end
+    end
     if not center or not previous or previous < 0 or previous == id then return end
     if not isMajor(id) then
         center:SetProperty(controlKey,nil)
@@ -623,6 +702,7 @@ local function cityAdded(id,cityID,x,y)
     D.pulse("added",false)
     local center = Map.GetPlot(x,y)
     if not center then return end
+    confirmFounding(center,id,cityID,x,y)
     if center:GetProperty(originKey) then settle(center) end
     local city = Players[id] and Players[id]:GetCities():FindID(cityID)
     if center:GetProperty(rules.occupationKey) and (not city or rules.snapshot(city) == nil) then
@@ -763,6 +843,7 @@ Events.PlayerTurnDeactivated.Add(function(id)
 end)
 GameEvents.YFRE_BeforeBuild.Add(beforeBuild)
 Events.TurnBegin.Add(function()
+    expireFoundings()
     D.log("TURN_BEGIN")
     D.pulse("turn-before",true)
     pending = {}
