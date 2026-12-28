@@ -1,7 +1,7 @@
 -- 殖民设施实测日志。关闭后重新载入游戏即可，三个环境共用此开关。
 local ENABLED = true
 
-function YFRETrace(layer)
+function Yue_CITrace(layer)
     local noop = function() end
     local D = {log=noop, plot=noop, city=noop, event=noop, pulse=noop, menu=noop, deal=noop, bind=noop, target=noop, capital=noop, removed=noop, unit=noop, near=noop}
     if not ENABLED then return D end
@@ -16,7 +16,7 @@ function YFRETrace(layer)
     end
     local function write(event,...)
         serial = serial + 1
-        local a = {"[YFRE-D1]", "layer="..layer, "seq="..serial, "t="..turn(), "event="..event}
+        local a = {"[Yue_CI-D1]", "layer="..layer, "seq="..serial, "t="..turn(), "event="..event}
         for i=1,select("#",...),2 do
             a[#a+1] = word(select(i,...)).."="..word(select(i+1,...))
         end
@@ -29,7 +29,7 @@ function YFRETrace(layer)
             if not ok then
                 faults[name]=(faults[name] or 0)+1
                 if faults[name]<=3 then
-                    pcall(print,"[YFRE-D1] layer="..layer.." event=PROBE_ERROR probe="..name.." error="..word(err))
+                    pcall(print,"[Yue_CI-D1] layer="..layer.." event=PROBE_ERROR probe="..name.." error="..word(err))
                 end
             end
         end
@@ -56,7 +56,7 @@ function YFRETrace(layer)
     local function snapshot(event,p,...)
         if not p then write(event,"p","missing",...);return end
         local index,owner=p:GetIndex(),p:GetOwner()
-        local raw=p:GetProperty("YFRE_Origin")
+        local raw=p:GetProperty("Yue_CI_Origin")
         local host
         if owner>=0 then host=Cities.GetPlotPurchaseCity(p) end
         local h=location(host)
@@ -66,7 +66,7 @@ function YFRETrace(layer)
         local row=res and GameInfo.Resources[res]
         local current=table.concat({word(owner),word(number(host)),word(read(h,"GetIndex")),word(k),word(raw),
             word(read(p,"IsImprovementPillaged")),word(read(p,"GetImprovementOwner"))},"/")
-        if layer=="GP" and (raw or tiles[index] or (imp and imp.ImprovementType:match("^IMPROVEMENT_YFRE_"))) then
+        if layer=="GP" and (raw or tiles[index] or (imp and imp.ImprovementType:match("^IMPROVEMENT_Yue_CI_"))) then
             local old=tiles[index]
             if not old and tileCount<512 then
                 old={};tiles[index]=old;tileCount=tileCount+1
@@ -89,7 +89,7 @@ function YFRETrace(layer)
         D.plot("ASSIGN_PRE",p)
     end)
     D.removed=safe("removed",function(p,locks)
-        if p and (p:GetProperty("YFRE_Origin") or tiles[p:GetIndex()] or locks[p:GetIndex()]) then
+        if p and (p:GetProperty("Yue_CI_Origin") or tiles[p:GetIndex()] or locks[p:GetIndex()]) then
             D.plot("REMOVE_EVENT",p,"busy",locks[p:GetIndex()])
         end
     end)
@@ -107,7 +107,7 @@ function YFRETrace(layer)
         for dx=-3,3 do
             for dy=-3,3 do
                 local p=Map.GetPlotXYWithRangeCheck(x,y,dx,dy,3)
-                if p and p:GetProperty("YFRE_Origin") then D.plot("FOUND_NEAR",p,"newCity",cid) end
+                if p and p:GetProperty("Yue_CI_Origin") then D.plot("FOUND_NEAR",p,"newCity",cid) end
             end
         end
     end)
@@ -141,15 +141,15 @@ function YFRETrace(layer)
         local pop=read(c,"GetPopulation")
         local occ=read(c,"IsOccupied")
         local previous=read(c,"GetOwnerBeforeOccupation")
-        local saved=read(center,"GetProperty","YFRE_OccupationV1")
-        local ctrl=read(center,"GetProperty","YFRE_OccupationSource")
+        local saved=read(center,"GetProperty","Yue_CI_OccupationV1")
+        local ctrl=read(center,"GetProperty","Yue_CI_OccupationSource")
         local indices=Map.GetCityPlots and read(Map.GetCityPlots(),"GetPurchasedPlots",c)
         local list,colonies={},{}
         local scope="unavailable"
         local function add(n)
             list[#list+1]=n
             local p=Map.GetPlotByIndex(n)
-            if p and p:GetProperty("YFRE_Origin") then colonies[#colonies+1]=n end
+            if p and p:GetProperty("Yue_CI_Origin") then colonies[#colonies+1]=n end
         end
         if type(indices)=="table" then
             for _,n in pairs(indices) do
@@ -191,7 +191,7 @@ function YFRETrace(layer)
         end
         write("CITY","via",reason,"id",id,"city",cid,"center",read(center,"GetIndex"),"pop",pop,
             "capital",number(cap),"capCenter",read(location(cap),"GetIndex"),"founder",read(c,"GetOriginalOwner"),
-            "gen",read(center,"GetProperty","YFRE_Generation"),"occ",occ,"prior",previous,
+            "gen",read(center,"GetProperty","Yue_CI_Generation"),"occ",occ,"prior",previous,
             "saved",saved,"control",ctrl,"scope",scope,"count",count,"colonies",table.concat(colonies,","))
         for first=1,#list,18 do
             write("LAND","via",reason,"id",id,"city",cid,"center",read(center,"GetIndex"),

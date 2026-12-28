@@ -17,10 +17,10 @@ if not GetUnitActionsTable then
         if GetUnitActionsTable then break end
     end
 end
-include("YFRE_Rules")
-local rules = YFRE
-include("YFRE_Trace")
-local D = YFRETrace("UI")
+include("Yue_CI_Rules")
+local rules = Yue_CI
+include("Yue_CI_Trace")
+local D = Yue_CITrace("UI")
 rules.trace=D
 D.log("PANEL","name",panel)
 local originalActions = GetUnitActionsTable
@@ -37,9 +37,9 @@ local function guarded(callback, row, id, unitID, x, y)
         if not capital then return end
         -- 用同步指令传递本次建造单位。即使用完最后一次次数，仍有可核验的建造者。
         UI.RequestPlayerOperation(id, PlayerOperations.EXECUTE_SCRIPT, {
-            OnStart = "YFRE_BeforeBuild", YFREUnit = unitID, YFREIndex = plot:GetIndex(),
-            YFREType = row.Index, YFRECity = city and city:GetID() or -1,
-            YFREPrior = city and city.GetOwnerBeforeOccupation and city:GetOwnerBeforeOccupation() or -1
+            OnStart = "Yue_CI_BeforeBuild", Yue_CIUnit = unitID, Yue_CIIndex = plot:GetIndex(),
+            Yue_CIType = row.Index, Yue_CICity = city and city:GetID() or -1,
+            Yue_CIPrior = city and city.GetOwnerBeforeOccupation and city:GetOwnerBeforeOccupation() or -1
         })
         D.log("BUILD_DISPATCH","id",id,"unit",unitID,"x",x,"y",y)
         return callback(...)
@@ -65,7 +65,7 @@ function GetUnitActionsTable(unit)
     end
     return actions
 end
-print("[YFRE] 建造规则已载入 " .. panel)
+print("[Yue_CI] 建造规则已载入 " .. panel)
 
 -- 攻克时还未选择是否保留城市。只在占领变化后读取，读档和回合开始时补齐旧记录。
 local function reportOccupation(city,changed)
@@ -83,12 +83,12 @@ local function reportOccupation(city,changed)
     local cached,oldPrior = rules.snapshot(city)
     D.log("OCC_READ","id",owner,"city",city:GetID(),"occ",occupied,"prior",prior,"stored",cached,"storedPrior",oldPrior,"eventDriven",changed)
     if not changed and cached == occupied and oldPrior == prior then return end
-    if not changed and not occupied and cached == nil and not center:GetProperty("YFRE_OccupationSource") then return end
-    print("[YFRE] 核对占领状态",changed and "事件" or "补录",owner,city:GetID(),occupied,prior)
+    if not changed and not occupied and cached == nil and not center:GetProperty("Yue_CI_OccupationSource") then return end
+    print("[Yue_CI] 核对占领状态",changed and "事件" or "补录",owner,city:GetID(),occupied,prior)
     D.log("OCC_SEND","id",owner,"city",city:GetID(),"occ",occupied,"prior",prior,"sender",sender)
     UI.RequestPlayerOperation(sender,PlayerOperations.EXECUTE_SCRIPT,{
-        OnStart="YFRE_SyncOccupation",YFREOwner=owner,YFRECity=city:GetID(),
-        YFREIndex=center:GetIndex(),YFREPrior=prior,YFRETurn=Game.GetCurrentGameTurn()
+        OnStart="Yue_CI_SyncOccupation",Yue_CIOwner=owner,Yue_CICity=city:GetID(),
+        Yue_CIIndex=center:GetIndex(),Yue_CIPrior=prior,Yue_CITurn=Game.GetCurrentGameTurn()
     })
 end
 
@@ -116,10 +116,10 @@ Events.LoadScreenClose.Add(function()
         if rules.canReport(sender,id) then
             for _,city in Players[id]:GetCities():Members() do
                 local center = Map.GetPlot(city:GetX(),city:GetY())
-                if center and (city:GetOriginalOwner() ~= id or center:GetProperty("YFRE_OccupationSource")
+                if center and (city:GetOriginalOwner() ~= id or center:GetProperty("Yue_CI_OccupationSource")
                     or center:GetProperty(rules.occupationKey)) then
                     recheck[center:GetIndex()] = {id,city:GetID()}
-                    if rules.snapshot(city) == true then print("[YFRE] 载入占领记录",id,city:GetID(),rules.snapshot(city)) end
+                    if rules.snapshot(city) == true then print("[Yue_CI] 载入占领记录",id,city:GetID(),rules.snapshot(city)) end
                     reportOccupation(city)
                 end
             end

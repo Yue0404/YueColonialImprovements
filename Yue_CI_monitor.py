@@ -9,7 +9,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-MARK = "[YFRE-D1] "
+MARK = "[Yue_CI-D1] "
 LOG = Path("Firaxis Games/Sid Meier's Civilization VI/Logs/Lua.log")
 DEFAULT = Path.home() / "AppData/Local" / LOG
 if not DEFAULT.parent.is_dir() and "LOCALAPPDATA" in os.environ:
@@ -38,7 +38,7 @@ def parse(line):
         return fields
     if "Runtime Error" in line or "stack traceback" in line or "Error loading" in line:
         return {"event": "RUNTIME_ERROR"}
-    if "[YFRE]" in line and any(w in line for w in ("未能", "无法", "失败", "未完成")):
+    if "[Yue_CI]" in line and any(w in line for w in ("未能", "无法", "失败", "未完成")):
         return {"event": "ORIGINAL_WARNING"}
     return None
 
@@ -67,7 +67,7 @@ class Check:
             if layer in self.seq and n != self.seq[layer] + 1:
                 alerts.append("SEQ_GAP")
             self.seq[layer] = n
-        if kind == "SWAP_AFTER" and fields.get("city") == fields.get("host") and "YFRE_" in fields.get("type",""):
+        if kind == "SWAP_AFTER" and fields.get("city") == fields.get("host") and "Yue_CI_" in fields.get("type",""):
             alerts.append("SWAP_WAIT")
         if kind == "RELEASE_END" and fields.get("attached") == "true":
             src = fields.get("source")

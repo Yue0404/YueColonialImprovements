@@ -1,6 +1,6 @@
 -- 复用当前图标库中普通设施的图集和位置。
 INSERT OR REPLACE INTO IconDefinitions (Name, Atlas, "Index")
-SELECT replace(Name,'ICON_IMPROVEMENT_','ICON_IMPROVEMENT_YFRE_'), Atlas, "Index"
+SELECT replace(Name,'ICON_IMPROVEMENT_','ICON_IMPROVEMENT_Yue_CI_'), Atlas, "Index"
 FROM IconDefinitions WHERE Name IN (
     'ICON_IMPROVEMENT_MINE',
     'ICON_IMPROVEMENT_PASTURE',
