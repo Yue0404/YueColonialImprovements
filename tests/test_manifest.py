@@ -11,8 +11,8 @@ MOD = ROOT / "YueColonialImprovements"
 GENERATED = ("Yue_CI.dep", "ArtDefs/Improvements.artdef", "ArtDefs/Farms.artdef")
 
 
-def check_generated_pair(mod):
-    """干净克隆可没有生成文件。出现时必须成对存在且内容可用。"""
+def check_generated_art(mod):
+    """干净克隆可没有生成文件。生成后必须三份齐全且内容可用。"""
     paths = [mod / name for name in GENERATED]
     for path in paths:
         if path.exists() and not path.is_file():
@@ -89,27 +89,27 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("Yue_CI.dep", [f.text for f in self.root.findall("./Files/File")])
         self.assertIsNotNone(self.root.get("id"))
 
-    def test_generator_source_and_generated_pair(self):
+    def test_generator_source_and_generated_art(self):
         source = ROOT / "tools" / "generate_art.py"
         ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
         self.assertIn("Yue_CI.dep", [f.text for f in self.root.findall("./Files/File")])
-        check_generated_pair(MOD)
+        check_generated_art(MOD)
 
-    def test_generated_pair_requires_both_files(self):
+    def test_art_requires_all_three_files(self):
         # 测试专用目录随测试结束自动清理，不依赖游戏路径。
         with tempfile.TemporaryDirectory(prefix=".manifest-test-", dir=ROOT) as tmp:
             mod = Path(tmp)
-            self.assertFalse(check_generated_pair(mod))
+            self.assertFalse(check_generated_art(mod))
             (mod / "Yue_CI.dep").write_text("<invalid/>", encoding="utf-8")
             with self.assertRaisesRegex(AssertionError, "同时存在"):
-                check_generated_pair(mod)
+                check_generated_art(mod)
             (mod / "ArtDefs").mkdir()
             (mod / "ArtDefs/Improvements.artdef").write_text("<invalid/>", encoding="utf-8")
             with self.assertRaisesRegex(AssertionError, "同时存在"):
-                check_generated_pair(mod)
+                check_generated_art(mod)
             (mod / "ArtDefs/Farms.artdef").write_text("<invalid/>", encoding="utf-8")
             with self.assertRaisesRegex(AssertionError, "根节点"):
-                check_generated_pair(mod)
+                check_generated_art(mod)
 
     def test_trace_import_precedes_consumers(self):
         actions = list(self.root.find("InGameActions"))

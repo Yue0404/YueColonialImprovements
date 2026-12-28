@@ -138,7 +138,7 @@ class GeneratorTests(unittest.TestCase):
         self.assertEqual(plots.findall("Element"), [])
 
     def test_generator_public_functions(self):
-        # 直接调用两个生成入口，验证与 render 的输出一致。
+        # 分别调用各生成入口，验证与 render 的输出一致。
         files = art.render(self.base)
         self.assertEqual(art.structure(art.make_artdef(self.base)),
                          art.structure(ET.fromstring(files["ArtDefs/Improvements.artdef"])))
