@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Mod id="16d60873-2708-4bb8-a1f2-7eac98ed42fa" version="1">
+  <Properties>
+    <Name>殖民资源开采 · 本地独立版 / Colonial Resource Extraction</Name>
+    <Teaser>在无主地和占领中的城市开采奢侈品及已揭露的战略资源。</Teaser>
+    <Description>九种殖民改良设施可在无主地或占领中的城市收集资源。地块划归建造时的首都。新城建成时取得的地块和手动切换成功的地块，其殖民设施转为常规设施。正式取得原城后，符合条件的设施转为常规设施。掠夺或拆除时地块归还原城，原本无主或原城已毁时恢复无主。在设施上建城时，地块直接归新城。请与创意工坊原版择一启用。</Description>
+    <Authors>liam（原作） / Yuna（本地改版）</Authors>
+    <AffectsSavedGames>1</AffectsSavedGames>
+    <CompatibleVersions>1.2,2.0</CompatibleVersions>
+  </Properties>
+  <Blocks>
+    <Mod id="541fba95-d94f-4a6a-982c-6b6fddf304f2" title="Foreign Resource Extraction 3.0"/>
+  </Blocks>
+  <InGameActions>
+    <UpdateDatabase id="YFRE_Data"><Properties><LoadOrder>900000</LoadOrder></Properties><File>YFRE.sql</File></UpdateDatabase>
+    <UpdateText id="YFRE_Text"><File>YFRE_Text.xml</File></UpdateText>
+    <UpdateIcons id="YFRE_Icons"><Properties><LoadOrder>10000</LoadOrder></Properties><File>YFRE_Icons.sql</File></UpdateIcons>
+    <ImportFiles id="YFRE_Common"><File>YFRE_Trace.lua</File><File>YFRE_Rules.lua</File><File>YFRE_UnitPanel.lua</File><File>YFRE_PlotInfo.lua</File></ImportFiles>
+    <AddGameplayScripts id="YFRE_Gameplay"><File>YFRE_Gameplay.lua</File></AddGameplayScripts>
+    <ReplaceUIScript id="YFRE_UnitPanel">
+      <Properties><LoadOrder>900000</LoadOrder><LuaContext>UnitPanel</LuaContext><LuaReplace>YFRE_UnitPanel.lua</LuaReplace></Properties>
+    </ReplaceUIScript>
+    <ReplaceUIScript id="YFRE_PlotInfo">
+      <Properties><LoadOrder>2000000010</LoadOrder><LuaContext>PlotInfo</LuaContext><LuaReplace>YFRE_PlotInfo.lua</LuaReplace></Properties>
+    </ReplaceUIScript>
+  </InGameActions>
+  <Files>
+    <File>YFRE.sql</File>
+    <File>YFRE_Icons.sql</File>
+    <File>YFRE_Text.xml</File>
+    <File>YFRE.dep</File>
+    <File>YFRE_Trace.lua</File><File>YFRE_Rules.lua</File>
+    <File>YFRE_Gameplay.lua</File>
+    <File>YFRE_UnitPanel.lua</File><File>YFRE_PlotInfo.lua</File>
+  </Files>
+</Mod>
