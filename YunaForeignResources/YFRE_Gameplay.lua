@@ -671,6 +671,44 @@ local function reviewSources(defeatedID)
     end
 end
 
+-- 攻占时只登记。游戏可能在攻占过程中改挂地块，等城市加入地图后核对。
+local capturedCenters = {}
+
+local function rehomeCaptured(center,id,cityID)
+    local index = center:GetIndex()
+    local capture = capturedCenters[index]
+    if not capture then return end
+    capturedCenters[index] = nil
+    if capture.id ~= id or capture.city ~= cityID or capture.turn ~= Game.GetCurrentGameTurn() then return end
+    local city = CityManager.GetCityAt(center:GetX(),center:GetY())
+    if not city or city:GetOwner() ~= id or city:GetID() ~= cityID or center:GetOwner() ~= id then return end
+    ensureIndex()
+    local group = origins[index]
+    if not group then return end
+    local indices = {}
+    for p in pairs(group) do indices[#indices+1] = p end
+    table.sort(indices)
+    for _,p in ipairs(indices) do
+        local plot = Map.GetPlotByIndex(p)
+        local data = plot and origin(plot)
+        if data and data.source == index and data.host and data.host ~= index
+            and sourceCity(data) and sameCity(plot,city)
+            and plot:GetImprovementType() == data.kind and not plot:IsImprovementPillaged() then
+            local hostCenter = Map.GetPlotByIndex(data.host)
+            local host = hostCenter and CityManager.GetCityAt(hostCenter:GetX(),hostCenter:GetY())
+            if host and host:GetOwner() == id and hostCenter:GetOwner() == id
+                and (hostCenter:GetProperty(generationKey) or 0) == data.hostGeneration
+                and host:GetOriginalOwner() == data.hostFounder then
+                locked(plot,function()
+                    D.plot("REHOME_BEGIN",plot,"source",index,"host",data.host)
+                    WorldBuilder.CityManager():SetPlotOwner(plot:GetX(),plot:GetY(),id,host:GetID())
+                    D.plot(sameCity(plot,host) and "REHOME_OK" or "REHOME_FAILED",plot,"source",index,"host",data.host)
+                end)
+            end
+        end
+    end
+end
+
 local function conquered(id,previous,cityID,x,y)
     D.log("CONQUER","id",id,"prior",previous,"city",cityID,"x",x,"y",y)
     D.city("conquer",id,cityID,true,true)
@@ -688,6 +726,7 @@ local function conquered(id,previous,cityID,x,y)
         center:SetProperty(controlKey,nil)
         return
     end
+    capturedCenters[center:GetIndex()] = {id=id,city=cityID,turn=Game.GetCurrentGameTurn()}
     local control = {owner=id,city=cityID,prior=previous,fromFree=isFree(previous)}
     if control.fromFree then
         qualify(center,control)
@@ -703,6 +742,7 @@ local function cityAdded(id,cityID,x,y)
     D.pulse("added",false)
     local center = Map.GetPlot(x,y)
     if not center then return end
+    rehomeCaptured(center,id,cityID)
     confirmFounding(center,id,cityID,x,y)
     if center:GetProperty(originKey) then settle(center) end
     local city = Players[id] and Players[id]:GetCities():FindID(cityID)
