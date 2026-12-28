@@ -8,16 +8,17 @@ include("Yue_CI_Trace")
 local D = Yue_CITrace("PLOT")
 function OnClickSwapTile(index)
     local city = UI.GetHeadSelectedCity()
-    local plot = Map.GetPlotByIndex(index)
-    local player = Game.GetLocalPlayer()
-    local row = plot and GameInfo.Improvements[plot:GetImprovementType()]
+    local player = city and Game.GetLocalPlayer()
+    local plot = city and city:GetOwner() == player and Map.GetPlotByIndex(index)
     local args
-    if city and city:GetOwner() == player and plot and plot:GetOwner() == player
-        and row and row.ImprovementType:match("^IMPROVEMENT_Yue_CI_") then
-        local before = Cities.GetPlotPurchaseCity(plot)
-        if before and before:GetOwner() == player and before:GetID() ~= city:GetID() then
-            args = {OnStart="Yue_CI_AfterSwap",Yue_CIIndex=index,Yue_CICity=city:GetID(),
-                Yue_CIPrevious=before:GetID(),Yue_CIType=row.Index}
+    if plot and plot:GetOwner() == player then
+        local row = GameInfo.Improvements[plot:GetImprovementType()]
+        if row and row.ImprovementType:match("^IMPROVEMENT_Yue_CI_") then
+            local before = Cities.GetPlotPurchaseCity(plot)
+            if before and before:GetOwner() == player and before:GetID() ~= city:GetID() then
+                args = {OnStart="Yue_CI_AfterSwap",Yue_CIIndex=index,Yue_CICity=city:GetID(),
+                    Yue_CIPrevious=before:GetID(),Yue_CIType=row.Index}
+            end
         end
     end
     if args then D.plot("SWAP_CLICK",plot,"id",player,"city",args.Yue_CICity,"before",args.Yue_CIPrevious) end

@@ -52,6 +52,8 @@ function Yue_CITrace(layer)
     end
     -- 只存编号和标量。不能把易主前的城市对象留给下一次回调使用。
     local tiles, cities, recent = {},{},{}
+    -- 仅保留仍需按发布帧采样的城市。
+    local publishing, cleanupTurn = {}, nil
     local tileCount,cityCount=0,0
     local function snapshot(event,p,...)
         if not p then write(event,"p","missing",...);return end
@@ -64,8 +66,9 @@ function Yue_CITrace(layer)
         local imp=type(k)=="number" and k>=0 and GameInfo.Improvements[k]
         local res=read(p,"GetResourceType")
         local row=res and GameInfo.Resources[res]
+        local pillaged,builder=read(p,"IsImprovementPillaged"),read(p,"GetImprovementOwner")
         local current=table.concat({word(owner),word(number(host)),word(read(h,"GetIndex")),word(k),word(raw),
-            word(read(p,"IsImprovementPillaged")),word(read(p,"GetImprovementOwner"))},"/")
+            word(pillaged),word(builder)},"/")
         if layer=="GP" and (raw or tiles[index] or (imp and imp.ImprovementType:match("^IMPROVEMENT_Yue_CI_"))) then
             local old=tiles[index]
             if not old and tileCount<512 then
@@ -79,7 +82,7 @@ function Yue_CITrace(layer)
         end
         write(event,"p",index,"x",p:GetX(),"y",p:GetY(),"owner",owner,"host",number(host),
             "hostCenter",read(h,"GetIndex"),"imp",k,"type",imp and imp.ImprovementType or "-",
-            "builder",read(p,"GetImprovementOwner"),"pillaged",read(p,"IsImprovementPillaged"),
+            "builder",builder,"pillaged",pillaged,
             "res",row and row.ResourceType or res,"origin",raw,...)
     end
     D.plot=safe("plot",snapshot)
@@ -129,7 +132,9 @@ function Yue_CITrace(layer)
             if cityCount>=128 then write("CITY_WATCH_LIMIT","id",id,"city",cid)
             else entry={};cities[key]=entry;cityCount=cityCount+1 end
         end
-        if watch and entry then entry.untilTurn=turn()+2;entry.frames=0 end
+        if watch and entry then
+            entry.untilTurn=turn()+2;entry.frames=0;publishing[key]=entry
+        end
         local c=Players[id]:GetCities():FindID(cid)
         if not c then
             if force or not entry or entry.last~="gone" then write("CITY_ABSENT","via",reason,"id",id,"city",cid,"center",entry and entry.center) end
@@ -146,9 +151,9 @@ function Yue_CITrace(layer)
         local indices=Map.GetCityPlots and read(Map.GetCityPlots(),"GetPurchasedPlots",c)
         local list,colonies={},{}
         local scope="unavailable"
-        local function add(n)
+        local function add(n,p)
             list[#list+1]=n
-            local p=Map.GetPlotByIndex(n)
+            p=p or Map.GetPlotByIndex(n)
             if p and p:GetProperty("Yue_CI_Origin") then colonies[#colonies+1]=n end
         end
         if type(indices)=="table" then
@@ -163,16 +168,17 @@ function Yue_CITrace(layer)
             and Cities and Cities.GetPlotPurchaseCity then
             list,colonies={},{}
             local seen={}
+            local x,y,centerIndex=center:GetX(),center:GetY(),read(center,"GetIndex")
             local ok=pcall(function()
                 for dx=-3,3 do
                     for dy=-3,3 do
-                        local p=Map.GetPlotXYWithRangeCheck(center:GetX(),center:GetY(),dx,dy,3)
+                        local p=Map.GetPlotXYWithRangeCheck(x,y,dx,dy,3)
                         if p and p:GetOwner()==id and not seen[p:GetIndex()] then
                             seen[p:GetIndex()]=true
                             local host=Cities.GetPlotPurchaseCity(p)
                             if host and host:GetOwner()==id and host:GetID()==cid
-                                and read(location(host),"GetIndex")==read(center,"GetIndex") then
-                                add(p:GetIndex())
+                                and read(location(host),"GetIndex")==centerIndex then
+                                add(p:GetIndex(),p)
                             end
                         end
                     end
@@ -202,16 +208,29 @@ function Yue_CITrace(layer)
     D.city=safe("city",citySample)
     D.pulse=safe("pulse",function(reason,all)
         if reason~="publish" then pollTiles(reason,all) end
-        for key,e in pairs(cities) do
-            if turn()>e.untilTurn then
-                cities[key]=nil;cityCount=cityCount-1
-            else
-                if reason=="publish" then e.frames=math.min(129,e.frames+1) end
-                local f=e.frames
-                if reason~="publish" or f<=8 or f==16 or f==32 or f==64 or f==128 then
+        local now=turn()
+        -- 回合变化或显式复查时清理完整观察表中的过期项。
+        if cleanupTurn~=now or reason~="publish" then
+            for key,e in pairs(cities) do
+                if now>e.untilTurn then
+                    cities[key]=nil;publishing[key]=nil;cityCount=cityCount-1
+                elseif reason~="publish" then
                     local id,cid=key:match("^(%d+)/(%d+)$")
-                    D.city(reason=="publish" and ("publish"..f) or reason,tonumber(id),tonumber(cid),false,all)
+                    D.city(reason,tonumber(id),tonumber(cid),false,all)
                 end
+            end
+            cleanupTurn=now
+        end
+        if reason=="publish" then
+            for key,e in pairs(publishing) do
+                e.frames=e.frames+1
+                local f=e.frames
+                if f<=8 or f==16 or f==32 or f==64 or f==128 then
+                    local id,cid=key:match("^(%d+)/(%d+)$")
+                    D.city("publish"..f,tonumber(id),tonumber(cid),false,all)
+                end
+                -- 最后一帧后停止空转，新的事件仍可重新启动观察。
+                if f>=128 then publishing[key]=nil end
             end
         end
     end)

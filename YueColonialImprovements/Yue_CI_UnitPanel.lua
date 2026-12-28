@@ -119,7 +119,8 @@ Events.LoadScreenClose.Add(function()
                 if center and (city:GetOriginalOwner() ~= id or center:GetProperty("Yue_CI_OccupationSource")
                     or center:GetProperty(rules.occupationKey)) then
                     recheck[center:GetIndex()] = {id,city:GetID()}
-                    if rules.snapshot(city) == true then print("[Yue_CI] 载入占领记录",id,city:GetID(),rules.snapshot(city)) end
+                    local occupied, prior = rules.snapshot(city)
+                    if occupied == true then print("[Yue_CI] 载入占领记录",id,city:GetID(),occupied,prior) end
                     reportOccupation(city)
                 end
             end
@@ -134,6 +135,7 @@ Events.PlayerTurnActivated.Add(function(id)
     recheck = {}
     for index,pair in pairs(pending) do
         local city = Players[pair[1]]:GetCities():FindID(pair[2])
-        if city and Map.GetPlot(city:GetX(),city:GetY()):GetIndex() == index then reportOccupation(city) end
+        local center = city and Map.GetPlot(city:GetX(),city:GetY())
+        if center and center:GetIndex() == index then reportOccupation(city) end
     end
 end)
