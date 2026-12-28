@@ -86,6 +86,86 @@ function added() Events.CityAddedToMap.fire(city.owner,city.id,0,0) end
 """
 
 
+
+# 额外模拟原属城、殖民设施的宿主城与另一座城市。
+RECAPTURE_MOCK = r"""
+local function extraPlot(index)
+    local props={}
+    return {index=index,owner=1,imp=-1,
+        GetIndex=function(self) return self.index end,
+        GetX=function(self) return self.index end, GetY=function() return 0 end,
+        GetOwner=function(self) return self.owner end,
+        GetProperty=function(_,k) return props[k] end,
+        SetProperty=function(_,k,v) props[k]=v end,
+        GetImprovementType=function(self) return self.imp end,
+        IsImprovementPillaged=function() return false end}
+end
+hostCenter=extraPlot(2)
+altCenter=extraPlot(3)
+local function extraCity(id,x,founder)
+    return {id=id,owner=1,alive=true,
+        GetID=function(self) return self.id end,
+        GetOwner=function(self) return self.owner end,
+        GetX=function() return x end, GetY=function() return 0 end,
+        GetOriginalOwner=function() return founder end}
+end
+host=extraCity(80,2,1)
+alternate=extraCity(9,3,1)
+center.owner=0; center.host=city; city.owner=0
+city.GetOriginalOwner=function() return 1 end
+center:SetProperty("YFRE_Generation",4)
+hostCenter.host=host; altCenter.host=alternate
+hostCenter:SetProperty("YFRE_Generation",3)
+altCenter:SetProperty("YFRE_Generation",1)
+tile.owner=1; tile.host=host; tile.imp=42
+tile:SetProperty("YFRE_Origin","O2|1|8|0|4|1|42|2|3|1")
+local plots={[0]=center,[1]=tile,[2]=hostCenter,[3]=altCenter}
+local function findCity(owner,id)
+    for _,c in ipairs({city,host,alternate}) do
+        if c.alive~=false and c.owner==owner and c.id==id then return c end
+    end
+end
+for id=0,2 do
+    local owner=id
+    Players[id].GetCities=function() return {
+        FindID=function(_,n) return findCity(owner,n) end,
+        GetCapitalCity=function()
+            if alternate.owner==owner and alternate.alive then return alternate end
+            if host.owner==owner and host.alive then return host end
+            if city.owner==owner and city.alive~=false then return city end
+        end
+    } end
+end
+Map.GetPlot=function(x,y) if y==0 then return plots[x] end end
+Map.GetPlotByIndex=function(i) return plots[i] end
+Map.GetGridSize=function() return 4,1 end
+Map.GetCityPlots=function() return {GetPurchasedPlots=function(_,c)
+    local r={}
+    for i=0,3 do if plots[i].host==c then r[#r+1]=i end end
+    return r
+end} end
+CityManager.GetCityAt=function(x,y)
+    if y~=0 then return end
+    if x==0 and city.alive~=false then return city end
+    if x==2 and host.alive then return host end
+    if x==3 and alternate.alive then return alternate end
+end
+assignments={}
+local manager={}
+function manager:SetPlotOwner(x,y,owner,id)
+    local p=plots[x]
+    assignments[#assignments+1]={p=x,owner=owner,id=id}
+    if owner==false or owner==nil then p.owner=-1;p.host=nil
+    else p.owner=owner;p.host=findCity(owner,id) end
+end
+WorldBuilder={CityManager=function() return manager end}
+function recapture()
+    city.owner=1; city.id=70; center.owner=1
+    tile.owner=1; tile.host=city
+    built();conquer(0);added()
+end
+"""
+
 @unittest.skipIf(LuaRuntime is None, "需要可选的 lupa 以执行 Lua 模拟")
 class CityIdentityTests(unittest.TestCase):
     def setUp(self):
@@ -127,6 +207,51 @@ class CityIdentityTests(unittest.TestCase):
         self.check('logs.FOUND_CONFIRMED==1 and logs.FOUND_CANCEL_CONQUER==nil')
         self.check('center:GetProperty("YFRE_Generation")==5')
         self.check('tile.imp==9 and tile:GetProperty("YFRE_Origin")==nil')
+
+
+
+@unittest.skipIf(LuaRuntime is None, "需要可选的 lupa 以执行 Lua 模拟")
+class RecaptureTests(unittest.TestCase):
+    def setUp(self):
+        self.lua = LuaRuntime()
+        self.lua.execute(MOCK)
+        self.lua.execute(RECAPTURE_MOCK)
+        self.lua.execute((MOD / "YFRE_Gameplay.lua").read_text(encoding="utf-8"))
+
+    def check(self, expression):
+        self.assertTrue(self.lua.eval(expression), expression)
+
+    def test_recapture_restores_host_before_razing(self):
+        self.lua.execute("recapture()")
+        self.check("tile.host==host and tile.owner==1 and tile.imp==42")
+        self.check('tile:GetProperty("YFRE_Origin")~=nil')
+        self.check('center:GetProperty("YFRE_Generation")==4')
+
+    def test_razed_and_rebuilt_source_does_not_inherit(self):
+        self.lua.execute("""recapture()
+            city.alive=false
+            center:SetProperty("YFRE_Generation",5)
+            city.alive=true; city.id=71
+            Events.ImprovementChanged.fire(1,0,42,1,0,1)
+        """)
+        self.check('tile.owner==-1 and tile.host==nil and tile.imp==-1')
+        self.check('tile:GetProperty("YFRE_Origin")==nil')
+
+    def test_foreign_host_is_not_forcibly_reassigned(self):
+        self.lua.execute("""host.owner=2; hostCenter.owner=2; recapture()""")
+        self.check("tile.host==city and tile.owner==1 and #assignments==0")
+        self.check('tile:GetProperty("YFRE_Origin")~=nil')
+
+    def test_rebuilt_host_is_not_reused(self):
+        self.lua.execute('hostCenter:SetProperty("YFRE_Generation",4); host.id=80; recapture()')
+        self.check("tile.host==city and tile.owner==1 and #assignments==0")
+
+    def test_manual_swap_still_adopts(self):
+        self.lua.execute("""tile.host=alternate
+            GameEvents.YFRE_AfterSwap.fire(1,{YFREIndex=1,YFRECity=9,YFREPrevious=80,YFREType=42})
+        """)
+        self.check('tile.host==alternate and tile.owner==1 and tile.imp==9')
+        self.check('tile:GetProperty("YFRE_Origin")==nil')
 
 
 if __name__ == "__main__":
