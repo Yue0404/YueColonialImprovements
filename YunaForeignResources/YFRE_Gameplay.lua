@@ -597,8 +597,9 @@ local function cedeCity(recipient,cityID)
     if not isMajor(recipient) then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","not-major"); return end
     local city = Players[recipient]:GetCities():FindID(cityID)
     if not city or city:GetOwner() ~= recipient then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","not-owned"); return end
-    if city.IsOccupied and city:IsOccupied() then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","occupied"); return end
-    local key = tostring(recipient).."/"..tostring(cityID)
+    local center = centerOf(city)
+    if not center or center:GetOwner() ~= recipient or rules.occupation(city) ~= false then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","occupation-or-center"); return end
+    local key = tostring(recipient).."/"..tostring(cityID).."/"..tostring(center:GetIndex())
     if settledTreaties[key] then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","duplicate"); return end
     D.log("CEDE_BEGIN","id",recipient,"city",cityID)
     settledTreaties[key] = true
@@ -716,8 +717,48 @@ local function cityAdded(id,cityID,x,y)
     end
 end
 
--- 和约只读取已生效交易中的 CEDE_OCCUPIED。普通城市买卖、归还和停战均不能代替该条款。
-local function readTreaty(recipient, giver, turn)
+-- 只在成交回调读取工作交易。和平、成交和占领变化必须在同一回合相互印证。
+local treaties = {turn=-1}
+local function currentTreaties()
+    local turn = Game.GetCurrentGameTurn()
+    if treaties.turn ~= turn then
+        treaties = {turn=turn,peace={},enacted={},candidates={},changes={}}
+    end
+    return treaties
+end
+
+local function treatyPair(a,b)
+    if not a or not b or a == b or not isMajor(a) or not isMajor(b) then return end
+    if a > b then a,b = b,a end
+    return tostring(a).."/"..tostring(b)
+end
+
+local function treatyCityKey(owner,cityID,index)
+    return tostring(owner).."/"..tostring(cityID).."/"..tostring(index)
+end
+
+-- 城市编号和市中心都必须属于接收方，避免同址重建和城市易主造成误配。
+local function addTreatyCandidate(state,recipient,giver,cityID,channel)
+    local pair = treatyPair(recipient,giver)
+    if not pair or not cityID then return end
+    local city = Players[recipient]:GetCities():FindID(cityID)
+    local center = city and centerOf(city)
+    if not city or city:GetOwner() ~= recipient or not center or center:GetOwner() ~= recipient then
+        D.log("CEDE_CANDIDATE_SKIP","recipient",recipient,"giver",giver,"city",cityID,"reason","city-or-center")
+        return
+    end
+    local index = center:GetIndex()
+    local cityKey = treatyCityKey(recipient,cityID,index)
+    if settledTreaties[cityKey] then return end
+    local key = pair..":"..cityKey..":"..tostring(giver)
+    if not state.candidates[key] then
+        state.candidates[key] = {pair=pair,recipient=recipient,giver=giver,city=cityID,index=index,key=cityKey}
+        D.log("CEDE_CANDIDATE","recipient",recipient,"giver",giver,"city",cityID,"center",index,"channel",channel)
+    end
+end
+
+-- 已生效条款仍可用于确认，普通城市交易和归还条款不得进入候选。
+local function readTreaty(recipient,giver,turn,state)
     D.log("DEAL_QUERY","recipient",recipient,"giver",giver,"expectedTurn",turn)
     local deals = DealManager.GetPlayerDeals(recipient,giver)
     if not deals then return end
@@ -726,7 +767,7 @@ local function readTreaty(recipient, giver, turn)
         if item:GetType() == DealItemTypes.CITIES and item:GetSubType() == 1
             and item:GetFromPlayerID() == giver and item:GetEnactedTurn() == turn
             and (not item.GetToPlayerID or item:GetToPlayerID() == recipient) then
-            cedeCity(recipient,item:GetValueType())
+            addTreatyCandidate(state,recipient,giver,item:GetValueType(),"enacted")
         end
     end
     for _,deal in ipairs(deals) do
@@ -739,30 +780,61 @@ local function readTreaty(recipient, giver, turn)
     end
 end
 
--- 和平、交易入账和城市占领标记的通知顺序可能不同。仅重查本回合的签约双方。
-local treaties, changedOwners = {}, {}
-local function checkTreaties(onlyPlayer)
-    local seen = {}
-    local function check(a,b,turn)
-        if a == b or (seen[a] and seen[a][b]) then return end
-        seen[a] = seen[a] or {}
-        seen[a][b] = true
-        local ok,err = pcall(readTreaty,a,b,turn)
-        if not ok then D.log("DEAL_ERROR","recipient",a,"giver",b,"error",err) end
-        if not ok then print("[YFRE] 无法核实割让条款",tostring(err)) end
-    end
-    for _,pair in ipairs(treaties) do
-        if not onlyPlayer or onlyPlayer == pair.a or onlyPlayer == pair.b then
-            check(pair.a,pair.b,pair.turn)
-            check(pair.b,pair.a,pair.turn)
+-- 仅在成交事件内读取双方的两个方向。工作交易本身不能证明条款已经生效。
+local function readWorkingTreaty(a,b,state)
+    if not DealManager.GetWorkingDeal or not DealDirection then return end
+    local function read(direction,first,second)
+        if direction == nil then return end
+        D.log("DEAL_WORK_QUERY","direction",direction,"a",first,"b",second)
+        local deal = DealManager.GetWorkingDeal(direction,first,second)
+        if not deal or not deal.Items then return end
+        for item in deal:Items() do
+            if item:GetType() == DealItemTypes.CITIES and item:GetSubType() == 1 then
+                local giver,recipient = item:GetFromPlayerID(),item:GetToPlayerID()
+                if (giver == a and recipient == b) or (giver == b and recipient == a) then
+                    local cityID = item:GetValueType()
+                    D.log("DEAL_WORK_CEDE","giver",giver,"recipient",recipient,"city",cityID)
+                    addTreatyCandidate(state,recipient,giver,cityID,"working")
+                end
+            end
         end
     end
-    -- 读档或不同规则集下，可能只收到城市状态通知。仍须有同回合的正式割让条款。
-    if next(changedOwners) and PlayerManager and PlayerManager.GetAliveMajorIDs then
-        local ids = PlayerManager.GetAliveMajorIDs()
-        for _,owner in ipairs(ids) do
-            if changedOwners[owner] and (not onlyPlayer or onlyPlayer == owner) then
-                for _,other in ipairs(ids) do check(owner,other,changedOwners[owner]) end
+    for _,direction in ipairs({DealDirection.INCOMING,DealDirection.OUTGOING}) do
+        for _,ids in ipairs({{a,b},{b,a}}) do
+            local ok,err = pcall(read,direction,ids[1],ids[2])
+            if not ok then D.log("DEAL_WORK_ERROR","a",ids[1],"b",ids[2],"error",err) end
+        end
+    end
+end
+
+-- 城市占领变化前的快照必须指向出让方，变化后还须明确确认已解除占领。
+local function checkTreaties(onlyPlayer)
+    local state = currentTreaties()
+    for pair,ids in pairs(state.peace) do
+        if state.enacted[pair] and (not onlyPlayer or ids.a == onlyPlayer or ids.b == onlyPlayer) then
+            local function read(a,b)
+                local ok,err = pcall(readTreaty,a,b,state.turn,state)
+                if not ok then
+                    D.log("DEAL_ERROR","recipient",a,"giver",b,"error",err)
+                    print("[YFRE] 无法核实割让条款",tostring(err))
+                end
+            end
+            read(ids.a,ids.b)
+            read(ids.b,ids.a)
+        end
+    end
+    for key,item in pairs(state.candidates) do
+        if (not onlyPlayer or item.recipient == onlyPlayer or item.giver == onlyPlayer)
+            and state.peace[item.pair] and state.enacted[item.pair]
+            and state.changes[item.key] == item.giver then
+            local city = Players[item.recipient]:GetCities():FindID(item.city)
+            local center = city and centerOf(city)
+            if city and city:GetOwner() == item.recipient and center
+                and center:GetOwner() == item.recipient and center:GetIndex() == item.index
+                and rules.occupation(city) == false then
+                D.log("CEDE_MATCH","recipient",item.recipient,"giver",item.giver,"city",item.city,"center",item.index)
+                cedeCity(item.recipient,item.city)
+                state.candidates[key] = nil
             end
         end
     end
@@ -770,12 +842,20 @@ end
 
 local function onPeace(a,b)
     D.log("PEACE","a",a,"b",b)
-    if not a or not b or a == b or not Players[a] or not Players[b] then return end
-    if not Players[a]:IsMajor() or not Players[b]:IsMajor() then return end
-    for _,pair in ipairs(treaties) do
-        if (pair.a == a and pair.b == b) or (pair.a == b and pair.b == a) then return end
-    end
-    treaties[#treaties+1] = {a=a,b=b,turn=Game.GetCurrentGameTurn()}
+    local pair = treatyPair(a,b)
+    if not pair then return end
+    local state = currentTreaties()
+    state.peace[pair] = {a=a,b=b}
+    checkTreaties(a)
+end
+
+local function onDealEnacted(a,b,...)
+    D.event("DEAL_ENACTED",a,b,...)
+    local pair = treatyPair(a,b)
+    if not pair then return end
+    local state = currentTreaties()
+    state.enacted[pair] = true
+    readWorkingTreaty(a,b,state)
     checkTreaties(a)
 end
 
@@ -804,21 +884,24 @@ end
 GameEvents.YFRE_SyncOccupation.Add(syncOccupation)
 
 Events.DiplomacyMakePeace.Add(onPeace)
-Events.DiplomacyDealEnacted.Add(function(...)
-    D.event("DEAL_ENACTED",...)
-    checkTreaties()
-end)
+Events.DiplomacyDealEnacted.Add(onDealEnacted)
 Events.CityOccupationChanged.Add(function(id,cityID)
     D.log("OCC_CHANGE","id",id,"city",cityID)
     D.city("occ-before",id,cityID,true,true)
     if not id or not Players[id] or not Players[id]:IsMajor() then return end
     local city = Players[id]:GetCities():FindID(cityID)
     if city then
-        -- 事件只含玩家和城市编号，旧结论立即失效，等界面核实变化方向。
-        centerOf(city):SetProperty(rules.occupationKey,nil)
+        local center = centerOf(city)
+        -- 先保存变化前的已确认快照，再使旧结论失效。
+        local occupied,prior = rules.snapshot(city)
+        if center and center:GetOwner() == id and occupied == true and prior and prior ~= id then
+            local state = currentTreaties()
+            state.changes[treatyCityKey(id,cityID,center:GetIndex())] = prior
+            D.log("OCC_TREATY_BEFORE","id",id,"city",cityID,"center",center:GetIndex(),"prior",prior)
+        end
+        if center then center:SetProperty(rules.occupationKey,nil) end
         D.city("occ-invalidated",id,cityID,false,true)
     end
-    changedOwners[id] = Game.GetCurrentGameTurn()
     checkTreaties(id)
 end)
 
@@ -851,8 +934,8 @@ Events.TurnBegin.Add(function()
     reviewSources()
     checkTreaties()
     D.pulse("turn-after",false)
-    D.log("TURN_RESET","treaties",#treaties)
-    treaties, changedOwners, settledTreaties = {}, {}, {}
+    D.log("TURN_RESET","turn",Game.GetCurrentGameTurn())
+    settledTreaties = {}
 end)
 Events.ImprovementAddedToMap.Add(onBuilt)
 Events.ImprovementChanged.Add(onChanged)
