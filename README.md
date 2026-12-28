@@ -31,3 +31,9 @@ python -B yfre_monitor.py --follow --seconds 1800 --alerts
 ## 来源
 
 本项目基于 liam 的 [Foreign Resource Extraction 3.0](https://steamcommunity.com/sharedfiles/filedetails/?id=2925050670) 的玩法构想，由 Yuna 维护。游戏本体、美术和第三方模组的权利归各自权利人。仓库仅提供生成美术定义的工具，生成时从本机游戏目录读取，不上传游戏文件。
+
+## 许可证
+
+本项目中有权授权的代码和文档采用 [MIT + NO CLAUDE 1.0](LICENSE)（LicenseRef-MITNC-1.0）。这是一种带有排除条款的源码可见许可，具体排除范围和权利保留见许可证第 2 条。
+
+许可证正文来自 [the-shop/mitnc 的 MITNC-1.0 版本](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)，按[官方使用说明](https://github.com/the-shop/mitnc)替换版权声明。游戏、原模组及其他第三方内容的权利归各自权利人，继续适用其原有条款。
