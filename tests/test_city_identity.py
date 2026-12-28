@@ -176,6 +176,16 @@ class CityIdentityTests(unittest.TestCase):
     def check(self, expression):
         self.assertTrue(self.lua.eval(expression), expression)
 
+    def test_founding_skips_city_lookup_for_ordinary_plots(self):
+        self.lua.execute("""
+            setup(0,nil)
+            tile.imp=9
+            tile:SetProperty("Yue_CI_Origin",nil)
+            lookups=0
+            Cities.GetPlotPurchaseCity=function(p) lookups=lookups+1; return p.host end
+            built(); added()
+        """)
+        self.check("lookups==0")
     def test_first_founding_converts(self):
         self.lua.execute("setup(0,nil); built(); added()")
         self.check('logs.FOUND_CONFIRMED==nil and logs.FOUND_WAIT==nil')

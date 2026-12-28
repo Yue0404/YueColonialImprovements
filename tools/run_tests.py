@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ("test_manifest.py", "test_monitor.py", "test_trace.py", "test_art.py", "test_city_identity.py", "test_treaty.py")
+MODULES = sorted(path.name for path in (ROOT / "tests").glob("test_*.py") if path.is_file())
 
 
 def run_module(name):
@@ -25,7 +25,10 @@ def run_module(name):
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
-    with ThreadPoolExecutor(max_workers=min(4, len(MODULES))) as pool:
+    if not MODULES:
+        print("未发现测试模块", file=sys.stderr)
+        return 1
+    with ThreadPoolExecutor(max_workers=min(8, len(MODULES))) as pool:
         results = list(pool.map(run_module, MODULES))
     for name, status, output in results:
         print(f"\n=== {name} · 退出码 {status} ===")

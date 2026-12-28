@@ -60,7 +60,8 @@ function R.check(id, plot, row, confirmed)
     local capital = player:GetCities():GetCapitalCity()
     if not capital or capital:GetOwner() ~= id then if R.trace then R.trace.menu(id,plot,row,"no-capital",confirmed) end; return end
     local res = GameInfo.Resources[plot:GetResourceType()]
-    if not res or not R.allowed[row.ImprovementType][res.ResourceType] then if R.trace then R.trace.menu(id,plot,row,"resource-mismatch",confirmed) end; return end
+    local allowed = R.allowed[row.ImprovementType]
+    if not res or not allowed or not allowed[res.ResourceType] then if R.trace then R.trace.menu(id,plot,row,"resource-mismatch",confirmed) end; return end
     if res.ResourceClassType ~= "RESOURCECLASS_LUXURY" and res.ResourceClassType ~= "RESOURCECLASS_STRATEGIC" then if R.trace then R.trace.menu(id,plot,row,"resource-class",confirmed) end; return end
     if (row.Domain == "DOMAIN_SEA") ~= plot:IsWater() then if R.trace then R.trace.menu(id,plot,row,"domain",confirmed) end; return end
     if not unlocked(player, row) then if R.trace then R.trace.menu(id,plot,row,"locked",confirmed) end; return end

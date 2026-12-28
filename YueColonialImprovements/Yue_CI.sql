@@ -42,16 +42,3 @@ SELECT 'IMPROVEMENTS','IMPROVEMENT_Yue_CI_FARM'
 WHERE NOT EXISTS (SELECT 1 FROM Improvement_ValidResources
                   WHERE ImprovementType='IMPROVEMENT_Yue_CI_FARM');
 DROP TABLE Yue_CI_Source;
-
--- 游戏逻辑环境可能没有界面的 IsOccupied 方法，用动态城市属性同步占领状态。
-INSERT INTO Types (Type,Kind) VALUES ('MODIFIER_Yue_CI_OCCUPATION','KIND_MODIFIER');
-INSERT INTO DynamicModifiers (ModifierType, CollectionType, EffectType)
-VALUES ('MODIFIER_Yue_CI_OCCUPATION','COLLECTION_ALL_CITIES','EFFECT_ADJUST_CITY_PROPERTY');
-INSERT INTO Requirements (RequirementId,RequirementType) VALUES ('Yue_CI_OCCUPIED','REQUIREMENT_CITY_OCCUPIED');
-INSERT INTO RequirementArguments (RequirementId,Name,Value) VALUES ('Yue_CI_OCCUPIED','OnlyOwnersCity','0');
-INSERT INTO RequirementSets (RequirementSetId,RequirementSetType) VALUES ('Yue_CI_OCCUPIED_SET','REQUIREMENTSET_TEST_ALL');
-INSERT INTO RequirementSetRequirements (RequirementSetId,RequirementId) VALUES ('Yue_CI_OCCUPIED_SET','Yue_CI_OCCUPIED');
-INSERT INTO Modifiers (ModifierId,ModifierType,SubjectRequirementSetId)
-VALUES ('Yue_CI_OCCUPATION','MODIFIER_Yue_CI_OCCUPATION','Yue_CI_OCCUPIED_SET');
-INSERT INTO ModifierArguments (ModifierId,Name,Value) VALUES
-  ('Yue_CI_OCCUPATION','Key','Yue_CI_Occupied'), ('Yue_CI_OCCUPATION','Amount','1');

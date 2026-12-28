@@ -15,7 +15,7 @@ DEFAULT = Path.home() / "AppData/Local" / LOG
 if not DEFAULT.parent.is_dir() and "LOCALAPPDATA" in os.environ:
     DEFAULT = Path(os.environ["LOCALAPPDATA"]) / LOG
 ALERTS = {"PROBE_ERROR", "HANDLER_ERROR", "DEAL_ERROR", "ASSIGN_FAILED", "CONVERT_FAILED",
-          "WATCH_LIMIT", "CITY_WATCH_LIMIT", "LEGACY_INVALID", "ADOPT_RESTORE", "UNAVAILABLE",
+          "WATCH_LIMIT", "CITY_WATCH_LIMIT", "ADOPT_RESTORE", "UNAVAILABLE",
           "RUNTIME_ERROR", "ORIGINAL_WARNING", "SEQ_GAP", "TRUNCATED", "UNPARSED",
           "SWAP_WAIT", "OCC_PENDING", "LAND_LATE", "LOG_RESET", "NO_RETURN"}
 CATEGORIES = {
@@ -26,7 +26,7 @@ CATEGORIES = {
     "swap": r"SWAP|ADOPT|TILE|LAND|CITY|CONVERT",
     "treaty": r"DEAL|PEACE|OCC|CEDE|CITY|CONVERT|ASSIGN|TURN_RESET|ROLLBACK",
     "defeat": r"CONQUER|DEFEAT|CONTROL|ELIGIBILITY|OCC|CONVERT|ASSIGN|CITY|RAZED",
-    "load": r"BOOT|BOUND|LOAD|INDEX|OCC|CONTROL|TILE|LEGACY|PLAYER|TURN",
+    "load": r"BOOT|BOUND|LOAD|INDEX|OCC|CONTROL|TILE|PLAYER|TURN",
 }
 
 
@@ -48,10 +48,8 @@ class Check:
         self.seq = {}
         self.starts = Counter()
         self.found = {}
-        self.lines = 0
 
     def scan(self, fields):
-        self.lines += 1
         kind = fields["event"]
         layer = fields.get("layer", "?")
         alerts = []

@@ -92,6 +92,30 @@ tile:SetProperty("Yue_CI_Origin","O2|0|7|0|4|5|42|0|4|5")
         self.check('tile.imp==9 and tile:GetProperty("Yue_CI_Origin")==nil')
         self.check("logs.CEDE_BEGIN==1 and logs.OCC_SAVED==1")
 
+    def test_loaded_o2_records_indexed_once(self):
+        self.lua.execute('''
+            scans=0
+            Map.GetGridSize=function() scans=scans+1; return 3,1 end
+            local original=Map.GetPlotByIndex
+            local properties={Yue_CI_Origin="O2|0|7|0|4|5|42|0|4|5"}
+            extra={imp=42,owner=0,
+                GetIndex=function() return 2 end,
+                GetOwner=function(self) return self.owner end,
+                GetImprovementType=function(self) return self.imp end,
+                IsImprovementPillaged=function() return false end,
+                GetProperty=function(_,k) return properties[k] end,
+                SetProperty=function(_,k,v) properties[k]=v end}
+            Map.GetPlotByIndex=function(i) if i==2 then return extra end return original(i) end
+            local getHost=Cities.GetPlotPurchaseCity
+            Cities.GetPlotPurchaseCity=function(p) if p==extra then return city end return getHost(p) end
+            occupationChanged(); peace(0,5); enableWorking(); deal(); sync(5)
+            clearOccupation(); occupationChanged(); sync(-1)
+            sync(-1)
+        ''')
+        self.check('tile.imp==9 and extra.imp==9')
+        self.check('extra:GetProperty("Yue_CI_Origin")==nil')
+        self.check('scans==1 and logs.INDEX_BEGIN==1 and logs.INDEX_END==1')
+
     def test_working_cede_waits_for_occupation_clear(self):
         self.lua.execute("occupationChanged(); peace(0,5); enableWorking(); deal(); sync(5)")
         self.unchanged()

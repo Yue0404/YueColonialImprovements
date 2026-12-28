@@ -9,13 +9,14 @@ local pending, busy = {}, {}
 -- 每个地块独立防重入。改归属或移除设施时引擎可能再次派发事件。
 local function locked(plot, fn)
     local index = plot:GetIndex()
-    if busy[index] then D.log("REENTRY","p",index) end
-    if busy[index] then return end
+    if busy[index] then D.log("REENTRY","p",index); return end
     busy[index] = true
     local ok, err = pcall(fn)
     busy[index] = nil
-    if not ok then D.log("HANDLER_ERROR","p",index,"error",err) end
-    if not ok then print("[Yue_CI] 地块 " .. tostring(index) .. " 处理失败 " .. tostring(err)) end
+    if not ok then
+        D.log("HANDLER_ERROR","p",index,"error",err)
+        print("[Yue_CI] 地块 " .. tostring(index) .. " 处理失败 " .. tostring(err))
+    end
 end
 
 
@@ -62,20 +63,7 @@ end
 
 local controlKey = "Yue_CI_OccupationSource"
 local removalKey = "Yue_CI_UnsettledRemovals"
--- 旧存档中的字符串表键可能只剩数字。首次遇到旧表时让引擎识别字段名，再重新读取。
--- 新记录用带版本号的定长字段串，地块编号列表按升序保存。
-local registered = false
-local function readLegacy(object,key)
-    if not registered then
-        local fields = {owner=0,capital=0,source=0,generation=0,founder=0,kind=0,host=0,
-            hostGeneration=0,hostFounder=0,city=0,prior=0,turn=0,fromFree=0,eligible=0}
-        Game:SetProperty("Yue_CI_LegacyFields",fields)
-        Game:SetProperty("Yue_CI_LegacyFields",nil)
-        registered = true
-    end
-    return object:GetProperty(key)
-end
-
+-- 地块编号列表按升序保存。
 local function encodeSet(values)
     local list = {}
     for key in pairs(values or {}) do list[#list+1] = tonumber(key) end
@@ -87,11 +75,6 @@ local function decodeSet(value)
     local result = {}
     if type(value) == "string" then
         for token in value:gmatch("%d+") do result[token] = true end
-    elseif type(value) == "table" then
-        -- 旧版以地块编号的字符串为键。只接收可以确定为地块编号的条目。
-        for key,v in pairs(value) do
-            if v and type(key) == "string" and key:match("^%d+$") then result[key] = true end
-        end
     end
     return result
 end
@@ -104,20 +87,6 @@ end
 
 local function origin(plot)
     local raw = plot:GetProperty(originKey)
-    if not raw then return end
-    if type(raw) == "table" then
-        local d = readLegacy(plot,originKey)
-        if not d or not d.source or not d.owner or not d.capital or not d.kind
-            or (d.source ~= -1 and (not d.generation or not d.founder))
-            or (d.host and (not d.hostGeneration or not d.hostFounder)) then
-            D.plot("LEGACY_INVALID",plot)
-            print("[Yue_CI] 无法识别旧地块记录",plot:GetIndex())
-            return
-        end
-        saveOrigin(plot,d)
-        print("[Yue_CI] 旧记录已迁移",plot:GetIndex(),d.source,d.host,d.kind)
-        return d
-    end
     if type(raw) ~= "string" then return end
     local owner,capital,source,generation,founder,kind,host,hgen,hfounder =
         raw:match("^O2|(%d+)|(%d+)|(%-?%d+)|(%-?%d+)|(%-?%d+)|(%d+)|(%-?%d+)|(%-?%d+)|(%-?%d+)$")
@@ -135,13 +104,6 @@ end
 
 local function getControl(center)
     local raw = center:GetProperty(controlKey)
-    if type(raw) == "table" then
-        local d = readLegacy(center,controlKey)
-        if not d or not d.owner or not d.city or not d.prior then return end
-        if d.eligible then d.eligible = decodeSet(d.eligible) end
-        saveControl(center,d)
-        return d
-    end
     if type(raw) ~= "string" then return end
     local owner,city,prior,free,turn,list = raw:match("^C2|(%d+)|(%d+)|(%d+)|([01])|(%-?%d+)|([%d,]*)$")
     if not owner then return end
@@ -307,10 +269,10 @@ end
 
 -- 接收城市必须已经由游戏确认。这里仅替换设施，绝不再次分配地块。
 local function adopt(plot,city,reason)
-    if not plot or not sameCity(plot,city) or plot:IsImprovementPillaged() then return end
+    if not plot then return end
     local kind = plot:GetImprovementType()
     local row = rules.byIndex[kind]
-    if not row then return end
+    if not row or not sameCity(plot,city) or plot:IsImprovementPillaged() then return end
     D.plot("ADOPT_BEGIN",plot,"via",reason)
     local data = origin(plot)
     if not data or data.kind ~= kind then D.plot("CONVERT_SKIP",plot,"reason","record"); return end
@@ -550,7 +512,7 @@ local function convert(plot, city, data)
     end)
 end
 
--- 每次读档最多遍历一次地图。为旧记录补上挂靠城市的身份，此后只处理有殖民地块的原城。
+-- 每次读档最多遍历一次地图，此后只处理有殖民地块的原城。
 local function ensureIndex()
     if origins then return end
     D.log("INDEX_BEGIN")
@@ -561,10 +523,6 @@ local function ensureIndex()
         if plot and rules.byIndex[plot:GetImprovementType()] then
             D.plot("INDEX_READ",plot)
             local data = origin(plot)
-            if data and not data.host and stillAttached(plot,data) then
-                rememberHost(data,Cities.GetPlotPurchaseCity(plot))
-                saveOrigin(plot,data)
-            end
             trackOrigin(plot,data,true)
         end
     end
@@ -592,6 +550,10 @@ local function convertCity(city,eligible)
     end
 end
 
+local function treatyCityKey(owner,cityID,index)
+    return tostring(owner).."/"..tostring(cityID).."/"..tostring(index)
+end
+
 local settledTreaties = {}
 local function cedeCity(recipient,cityID)
     if not isMajor(recipient) then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","not-major"); return end
@@ -599,7 +561,7 @@ local function cedeCity(recipient,cityID)
     if not city or city:GetOwner() ~= recipient then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","not-owned"); return end
     local center = centerOf(city)
     if not center or center:GetOwner() ~= recipient or rules.occupation(city) ~= false then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","occupation-or-center"); return end
-    local key = tostring(recipient).."/"..tostring(cityID).."/"..tostring(center:GetIndex())
+    local key = treatyCityKey(recipient,cityID,center:GetIndex())
     if settledTreaties[key] then D.log("CEDE_SKIP","id",recipient,"city",cityID,"reason","duplicate"); return end
     D.log("CEDE_BEGIN","id",recipient,"city",cityID)
     settledTreaties[key] = true
@@ -661,11 +623,13 @@ local function reviewSources(defeatedID)
     table.sort(sourceIDs)
     for _,index in ipairs(sourceIDs) do
         local center = Map.GetPlotByIndex(index)
-        local control = getControl(center)
-        if defeatedID then D.log("DEFEAT_SOURCE","defeated",defeatedID,"center",index,"id",control and control.owner,"city",control and control.city,"prior",control and control.prior) end
-        if defeatedID and control and control.prior == defeatedID and not control.fromFree
-            and control.owner == center:GetOwner() and not control.eligible then
-            qualify(center,control)
+        if defeatedID then
+            local control = getControl(center)
+            D.log("DEFEAT_SOURCE","defeated",defeatedID,"center",index,"id",control and control.owner,"city",control and control.city,"prior",control and control.prior)
+            if control and control.prior == defeatedID and not control.fromFree
+                and control.owner == center:GetOwner() and not control.eligible then
+                qualify(center,control)
+            end
         end
         reviewControl(center)
     end
@@ -771,10 +735,6 @@ local function treatyPair(a,b)
     if not a or not b or a == b or not isMajor(a) or not isMajor(b) then return end
     if a > b then a,b = b,a end
     return tostring(a).."/"..tostring(b)
-end
-
-local function treatyCityKey(owner,cityID,index)
-    return tostring(owner).."/"..tostring(cityID).."/"..tostring(index)
 end
 
 -- 城市编号和市中心都必须属于接收方，避免同址重建和城市易主造成误配。
