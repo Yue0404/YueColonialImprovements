@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ("test_manifest.py", "test_monitor.py", "test_trace.py", "test_art.py", "test_city_identity.py")
+MODULES = ("test_manifest.py", "test_monitor.py", "test_trace.py", "test_art.py", "test_city_identity.py", "test_treaty.py")
 
 
 def run_module(name):
