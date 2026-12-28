@@ -15,15 +15,15 @@ city.id=196610
 city.occupied=true
 city.GetOriginalOwner=function() return 5 end
 city.IsOccupied=function(self) return self.occupied end
-YFRE.canReport=function(sender,owner) return sender==owner end
-YFRE.snapshot=function(c)
-    local raw=center:GetProperty("YFRE_OccupationV1")
+Yue_CI.canReport=function(sender,owner) return sender==owner end
+Yue_CI.snapshot=function(c)
+    local raw=center:GetProperty("Yue_CI_OccupationV1")
     if not raw then return nil end
     local prior=tonumber(raw:match("^[^|]+|[^|]+|(.+)$"))
     if prior==nil then return nil end
     return prior>=0,prior
 end
-YFRE.occupation=function(c) local occupied=YFRE.snapshot(c); return occupied end
+Yue_CI.occupation=function(c) local occupied=Yue_CI.snapshot(c); return occupied end
 PlayerManager={GetAliveMajorIDs=function() return {0,2,5} end}
 DealItemTypes={CITIES=1}
 queries={}
@@ -56,9 +56,9 @@ function occupationChanged() Events.CityOccupationChanged.fire(0,196610) end
 function peace(a,b) Events.DiplomacyMakePeace.fire(a,b) end
 function deal() Events.DiplomacyDealEnacted.fire(0,5) end
 function sync(prior,owner)
-    GameEvents.YFRE_SyncOccupation.fire(owner or 0, {
-        YFRETurn=Game.GetCurrentGameTurn(), YFREOwner=owner or 0, YFRECity=196610,
-        YFREPrior=prior, YFREIndex=0
+    GameEvents.Yue_CI_SyncOccupation.fire(owner or 0, {
+        Yue_CITurn=Game.GetCurrentGameTurn(), Yue_CIOwner=owner or 0, Yue_CICity=196610,
+        Yue_CIPrior=prior, Yue_CIIndex=0
     })
 end
 """
@@ -70,33 +70,33 @@ class TreatyTests(unittest.TestCase):
         self.lua = LuaRuntime()
         self.lua.execute(MOCK)
         self.lua.execute(TREATY_MOCK)
-        self.lua.execute((MOD / "YFRE_Gameplay.lua").read_text(encoding="utf-8"))
+        self.lua.execute((MOD / "Yue_CI_Gameplay.lua").read_text(encoding="utf-8"))
         self.lua.execute('''setup(0,4)
-tile:SetProperty("YFRE_Origin","O2|0|7|0|4|5|42|0|4|5")
+tile:SetProperty("Yue_CI_Origin","O2|0|7|0|4|5|42|0|4|5")
 ''')
 
     def check(self, expression):
         self.assertTrue(self.lua.eval(expression), expression)
 
     def unchanged(self):
-        self.check('tile.imp==42 and tile:GetProperty("YFRE_Origin")~=nil')
+        self.check('tile.imp==42 and tile:GetProperty("Yue_CI_Origin")~=nil')
         self.check("logs.CEDE_BEGIN==nil and logs.CONVERT_OK==nil")
-        self.check('center:GetProperty("YFRE_Generation")==4')
+        self.check('center:GetProperty("Yue_CI_Generation")==4')
 
     def test_observed_cleared_before_peace_and_deal(self):
         self.lua.execute('''city.IsOccupied=nil
-            center:SetProperty("YFRE_OccupationV1","0|196610|5")
+            center:SetProperty("Yue_CI_OccupationV1","0|196610|5")
             clearOccupation(); occupationChanged(); peace(0,5)
             enableWorking(); deal(); sync(-1)
         ''')
-        self.check('tile.imp==9 and tile:GetProperty("YFRE_Origin")==nil')
+        self.check('tile.imp==9 and tile:GetProperty("Yue_CI_Origin")==nil')
         self.check("logs.CEDE_BEGIN==1 and logs.OCC_SAVED==1")
 
     def test_working_cede_waits_for_occupation_clear(self):
         self.lua.execute("occupationChanged(); peace(0,5); enableWorking(); deal(); sync(5)")
         self.unchanged()
         self.lua.execute("clearOccupation(); occupationChanged(); sync(-1)")
-        self.check('tile.imp==9 and tile:GetProperty("YFRE_Origin")==nil')
+        self.check('tile.imp==9 and tile:GetProperty("Yue_CI_Origin")==nil')
         self.check("logs.CEDE_BEGIN==1")
 
     def test_working_deal_without_matching_peace(self):
@@ -121,7 +121,7 @@ tile:SetProperty("YFRE_Origin","O2|0|7|0|4|5|42|0|4|5")
 
     def test_wrong_giver_snapshot_does_not_match(self):
         self.lua.execute("""city.IsOccupied=nil
-            center:SetProperty("YFRE_OccupationV1","0|196610|2")
+            center:SetProperty("Yue_CI_OccupationV1","0|196610|2")
             clearOccupation(); occupationChanged(); peace(0,5)
             enableWorking(); deal(); sync(-1)
         """)
@@ -140,7 +140,7 @@ tile:SetProperty("YFRE_Origin","O2|0|7|0|4|5|42|0|4|5")
     def test_observed_event_sequence(self):
         self.lua.execute("occupationChanged(); peace(0,5); deal(); sync(5)")
         self.check("logs.OCC_SAVED==1")
-        self.check('center:GetProperty("YFRE_OccupationV1")=="0|196610|5"')
+        self.check('center:GetProperty("Yue_CI_OccupationV1")=="0|196610|5"')
         self.check('queries["0/5"] and queries["5/0"]')
         self.unchanged()
 

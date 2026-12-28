@@ -5,11 +5,11 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import yfre_monitor as monitor
+import Yue_CI_monitor as monitor
 
 
 def line(layer, seq, event, **fields):
-    return monitor.parse("[YFRE-D1] " + " ".join(
+    return monitor.parse("[Yue_CI-D1] " + " ".join(
         f"{k}={v}" for k, v in dict(layer=layer, seq=seq, t=7, event=event, **fields).items()
     ))
 
@@ -62,7 +62,7 @@ class MonitorTests(unittest.TestCase):
     def test_non_diagnostic_lines(self):
         self.assertIsNone(monitor.parse("ordinary log"))
         self.assertEqual(monitor.parse("Runtime Error: example")["event"], "RUNTIME_ERROR")
-        self.assertEqual(monitor.parse("[YFRE-D1] invalid")["event"], "UNPARSED")
+        self.assertEqual(monitor.parse("[Yue_CI-D1] invalid")["event"], "UNPARSED")
 
 
 if __name__ == "__main__":

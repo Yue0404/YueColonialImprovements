@@ -13,7 +13,8 @@ KINDS = (
     "MINE", "PASTURE", "OIL_WELL", "OFFSHORE_OIL_RIG", "FARM",
     "FISHING_BOATS", "PLANTATION", "CAMP", "QUARRY",
 )
-DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "YunaForeignResources"
+FARM_VARIANT_COUNT = 12
+DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "YueColonialImprovements"
 
 
 def required(element: ET.Element, path: str) -> ET.Element:
@@ -47,27 +48,46 @@ def make_artdef(base: Path) -> ET.Element:
         if name not in originals:
             raise ValueError(f"本机游戏缺少 {name}")
         element = deepcopy(originals[name])
-        required(element, "m_Name").set("text", "IMPROVEMENT_YFRE_" + kind)
-        children = required(element, "m_ChildCollections")
-        if kind in ("OIL_WELL", "OFFSHORE_OIL_RIG"):
-            # 沿用殖民设施使用的战略视图顺序和标记。
-            strategic = named_collection(children, "StrategicView")
-            entries = strategic.findall("Element")
-            if len(entries) != 2:
-                raise ValueError(f"{name} 的战略视图结构已变化")
-            for entry in entries:
-                strategic.remove(entry)
-                flag = required(entry, "m_Fields/m_Values/Element/m_CollectionIsLocked")
-                flag.text = "false"
-            for entry in reversed(entries):
-                strategic.append(entry)
-            landmark = named_collection(children, "Landmark")
-            required(landmark, "Element/m_Name").set("text", "Landmark1")
-        if kind == "FISHING_BOATS":
-            audio = named_collection(children, "Audio")
-            for entry in audio.findall("Element"):
-                audio.remove(entry)
+        # 完整保留官方的动画、音频、战略视图和其他子集合。
+        required(element, "m_Name").set("text", "IMPROVEMENT_Yue_CI_" + kind)
         collection.append(element)
+    return root
+
+
+def make_farms(base: Path) -> ET.Element:
+    """为殖民农田复用官方各时代和作物的立体农田定义。"""
+    root = ET.parse(base / "ArtDefs" / "Farms.artdef").getroot()
+    if root.tag != "AssetObjects..ArtDefSet" or required(root, "m_TemplateName").get("text") != "Farms":
+        raise ValueError("农场美术定义的根节点不正确")
+    collections = required(root, "m_RootCollections")
+    farms = named_collection(collections, "Farms")
+    variants = []
+    for original in farms.findall("Element"):
+        values = required(original, "m_Fields/m_Values").findall("Element")
+        references = [
+            value for value in values
+            if value.find("m_ParamName") is not None
+            and value.find("m_ParamName").get("text") == "Improvement"
+        ]
+        if len(references) != 1:
+            raise ValueError("农场的设施引用结构已变化")
+        if required(references[0], "m_ElementName").get("text") != "IMPROVEMENT_FARM":
+            continue
+        variant = deepcopy(original)
+        name = required(variant, "m_Name")
+        name.set("text", "Yue_CI_" + name.get("text", ""))
+        for value in required(variant, "m_Fields/m_Values").findall("Element"):
+            param = value.find("m_ParamName")
+            if param is not None and param.get("text") == "Improvement":
+                required(value, "m_ElementName").set("text", "IMPROVEMENT_Yue_CI_FARM")
+        variants.append(variant)
+    if len(variants) != FARM_VARIANT_COUNT or len({required(v, "m_Name").get("text") for v in variants}) != len(variants):
+        raise ValueError("官方农场变体数量或名称已变化")
+    # 保留集合结构，避免重定义本体的地块、作物和全局设置。
+    for collection in collections.findall("Element"):
+        for element in collection.findall("Element"):
+            collection.remove(element)
+    farms.extend(variants)
     return root
 
 
@@ -76,13 +96,22 @@ def make_dep(base: Path) -> ET.Element:
     if root.tag != "AssetObjects..GameDependencyData":
         raise ValueError("游戏依赖定义的根节点不正确")
     identity = required(root, "ID")
-    required(identity, "name").set("text", "YunaForeignResources")
+    required(identity, "name").set("text", "YueColonialImprovements")
     required(identity, "id").set("text", MOD_ID)
     art = required(root, "ArtDefDependencies")
     art.clear()
     item = ET.SubElement(art, "Element")
     ET.SubElement(item, "ArtDefPath", text="Improvements.artdef")
-    ET.SubElement(item, "ArtDefDependencyPaths")
+    art_paths = ET.SubElement(item, "ArtDefDependencyPaths")
+    # 官方定义引用已有的地标和战略视图。
+    for name in ("Landmarks.artdef", "StrategicView.artdef"):
+        ET.SubElement(art_paths, "Element", text=name)
+
+    farm = ET.SubElement(art, "Element")
+    ET.SubElement(farm, "ArtDefPath", text="Farms.artdef")
+    farm_paths = ET.SubElement(farm, "ArtDefDependencyPaths")
+    for name in ("Farms.artdef", "Resources.artdef", "Eras.artdef", "Improvements.artdef"):
+        ET.SubElement(farm_paths, "Element", text=name)
 
     systems = required(root, "SystemDependencies")
     found_landmarks = False
@@ -97,7 +126,11 @@ def make_dep(base: Path) -> ET.Element:
         if name in ("Landmarks", "StrategicView_Sprite", "Improvements",
                     "WorldView_Translate", "StrategicView_Translate", "Audio",
                     "IndirectGrid", "UnitSimulation"):
-            ET.SubElement(paths, "Element", text="Improvements.artdef")
+            for path in ("Improvements.artdef", "Landmarks.artdef"):
+                ET.SubElement(paths, "Element", text=path)
+        if name == "Farms":
+            for path in ("Farms.artdef", "Improvements.artdef"):
+                ET.SubElement(paths, "Element", text=path)
         if name == "Landmarks":
             found_landmarks = True
         if name == "Water":
@@ -130,7 +163,11 @@ def make_dep(base: Path) -> ET.Element:
 
 
 def render(base: Path) -> dict[str, bytes]:
-    trees = {"ArtDefs/Improvements.artdef": make_artdef(base), "YFRE.dep": make_dep(base)}
+    trees = {
+        "ArtDefs/Improvements.artdef": make_artdef(base),
+        "ArtDefs/Farms.artdef": make_farms(base),
+        "Yue_CI.dep": make_dep(base),
+    }
     result = {}
     for name, root in trees.items():
         ET.indent(root, space="  ")

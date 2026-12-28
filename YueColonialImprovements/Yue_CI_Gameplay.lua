@@ -1,9 +1,9 @@
-include("YFRE_Rules")
-local rules = YFRE
-include("YFRE_Trace")
-local D = YFRETrace("GP")
+include("Yue_CI_Rules")
+local rules = Yue_CI
+include("Yue_CI_Trace")
+local D = Yue_CITrace("GP")
 rules.trace=D
-local originKey, generationKey = "YFRE_Origin", "YFRE_Generation"
+local originKey, generationKey = "Yue_CI_Origin", "Yue_CI_Generation"
 local pending, busy = {}, {}
 
 -- 每个地块独立防重入。改归属或移除设施时引擎可能再次派发事件。
@@ -15,22 +15,22 @@ local function locked(plot, fn)
     local ok, err = pcall(fn)
     busy[index] = nil
     if not ok then D.log("HANDLER_ERROR","p",index,"error",err) end
-    if not ok then print("[YFRE] 地块 " .. tostring(index) .. " 处理失败 " .. tostring(err)) end
+    if not ok then print("[Yue_CI] 地块 " .. tostring(index) .. " 处理失败 " .. tostring(err)) end
 end
 
 
 local function beforeBuild(id, args)
-    if not args or not id or id < 0 or not Players[id] then D.log("BUILD_SKIP","reason","bad-input","p",args and args.YFREIndex); return end
-    local row = rules.byIndex[args.YFREType]
-    if not row or not args.YFREUnit or not args.YFREIndex then D.log("BUILD_SKIP","reason","type-or-unit","p",args and args.YFREIndex); return end
-    local unit = Players[id]:GetUnits():FindID(args.YFREUnit)
-    if not unit or unit:GetOwner() ~= id then D.log("BUILD_SKIP","reason","unit-gone","p",args and args.YFREIndex); return end
+    if not args or not id or id < 0 or not Players[id] then D.log("BUILD_SKIP","reason","bad-input","p",args and args.Yue_CIIndex); return end
+    local row = rules.byIndex[args.Yue_CIType]
+    if not row or not args.Yue_CIUnit or not args.Yue_CIIndex then D.log("BUILD_SKIP","reason","type-or-unit","p",args and args.Yue_CIIndex); return end
+    local unit = Players[id]:GetUnits():FindID(args.Yue_CIUnit)
+    if not unit or unit:GetOwner() ~= id then D.log("BUILD_SKIP","reason","unit-gone","p",args and args.Yue_CIIndex); return end
     local plot = Map.GetPlot(unit:GetX(),unit:GetY())
-    if not plot or plot:GetIndex() ~= args.YFREIndex then D.log("BUILD_SKIP","reason","location","p",args and args.YFREIndex); return end
+    if not plot or plot:GetIndex() ~= args.Yue_CIIndex then D.log("BUILD_SKIP","reason","location","p",args and args.Yue_CIIndex); return end
     local capital, city = rules.check(id,plot,row,true)
-    if not capital or (city and city:GetID() or -1) ~= args.YFRECity then D.log("BUILD_SKIP","reason","rule-or-city","p",args and args.YFREIndex); return end
-    D.plot("BUILD_ACCEPT",plot,"unit",args.YFREUnit,"prior",args.YFREPrior)
-    pending[plot:GetIndex()] = { id=id, kind=row.Index, city=args.YFRECity, prior=args.YFREPrior, turn=Game.GetCurrentGameTurn() }
+    if not capital or (city and city:GetID() or -1) ~= args.Yue_CICity then D.log("BUILD_SKIP","reason","rule-or-city","p",args and args.Yue_CIIndex); return end
+    D.plot("BUILD_ACCEPT",plot,"unit",args.Yue_CIUnit,"prior",args.Yue_CIPrior)
+    pending[plot:GetIndex()] = { id=id, kind=row.Index, city=args.Yue_CICity, prior=args.Yue_CIPrior, turn=Game.GetCurrentGameTurn() }
 end
 
 local function sameCity(plot, city)
@@ -60,8 +60,8 @@ local function assign(plot, city)
     return sameCity(plot,city)
 end
 
-local controlKey = "YFRE_OccupationSource"
-local removalKey = "YFRE_UnsettledRemovals"
+local controlKey = "Yue_CI_OccupationSource"
+local removalKey = "Yue_CI_UnsettledRemovals"
 -- 旧存档中的字符串表键可能只剩数字。首次遇到旧表时让引擎识别字段名，再重新读取。
 -- 新记录用带版本号的定长字段串，地块编号列表按升序保存。
 local registered = false
@@ -69,8 +69,8 @@ local function readLegacy(object,key)
     if not registered then
         local fields = {owner=0,capital=0,source=0,generation=0,founder=0,kind=0,host=0,
             hostGeneration=0,hostFounder=0,city=0,prior=0,turn=0,fromFree=0,eligible=0}
-        Game:SetProperty("YFRE_LegacyFields",fields)
-        Game:SetProperty("YFRE_LegacyFields",nil)
+        Game:SetProperty("Yue_CI_LegacyFields",fields)
+        Game:SetProperty("Yue_CI_LegacyFields",nil)
         registered = true
     end
     return object:GetProperty(key)
@@ -111,11 +111,11 @@ local function origin(plot)
             or (d.source ~= -1 and (not d.generation or not d.founder))
             or (d.host and (not d.hostGeneration or not d.hostFounder)) then
             D.plot("LEGACY_INVALID",plot)
-            print("[YFRE] 无法识别旧地块记录",plot:GetIndex())
+            print("[Yue_CI] 无法识别旧地块记录",plot:GetIndex())
             return
         end
         saveOrigin(plot,d)
-        print("[YFRE] 旧记录已迁移",plot:GetIndex(),d.source,d.host,d.kind)
+        print("[Yue_CI] 旧记录已迁移",plot:GetIndex(),d.source,d.host,d.kind)
         return d
     end
     if type(raw) ~= "string" then return end
@@ -260,7 +260,7 @@ local function onBuilt(x,y,kind,eventID)
         D.log("BUILD_TARGET","p",index,"source",data.source,"hostAtBuild",data.host,"capital",data.capital)
         if not assign(plot,capital) then
             D.plot("ASSIGN_FAILED",plot,"phase","build")
-            print("[YFRE] 无法划入首都，撤销建造 " .. tostring(index))
+            print("[Yue_CI] 无法划入首都，撤销建造 " .. tostring(index))
             if plot:GetOwner() == -1 or plot:GetOwner() == id then assign(plot,source) end
             if plot:GetImprovementType() == kind then ImprovementBuilder.SetImprovementType(plot,-1) end
             return
@@ -314,14 +314,14 @@ local function adopt(plot,city,reason)
     D.plot("ADOPT_BEGIN",plot,"via",reason)
     local data = origin(plot)
     if not data or data.kind ~= kind then D.plot("CONVERT_SKIP",plot,"reason","record"); return end
-    local regular = GameInfo.Improvements[(row.ImprovementType:gsub("^IMPROVEMENT_YFRE_", "IMPROVEMENT_"))]
+    local regular = GameInfo.Improvements[(row.ImprovementType:gsub("^IMPROVEMENT_Yue_CI_", "IMPROVEMENT_"))]
     if not regular then D.plot("CONVERT_SKIP",plot,"reason","no-standard"); return end
     locked(plot,function()
         ImprovementBuilder.SetImprovementType(plot,regular.Index,city:GetOwner())
         if sameCity(plot,city) and plot:GetImprovementType() == regular.Index then
             D.plot("ADOPT_OK",plot,"via",reason)
             forget(plot,data)
-            print("[YFRE] 设施已转正",reason,city:GetOwner(),city:GetID(),plot:GetIndex(),regular.ImprovementType)
+            print("[Yue_CI] 设施已转正",reason,city:GetOwner(),city:GetID(),plot:GetIndex(),regular.ImprovementType)
         elseif sameCity(plot,city) and plot:GetImprovementType() == -1 then
             D.plot("ADOPT_RESTORE",plot,"via",reason)
             ImprovementBuilder.SetImprovementType(plot,kind,city:GetOwner())
@@ -331,16 +331,16 @@ local function adopt(plot,city,reason)
 end
 
 local function afterSwap(id,args)
-    D.log("SWAP_VERIFY","id",id,"p",args and args.YFREIndex,"city",args and args.YFRECity,"before",args and args.YFREPrevious)
-    if not args or not isMajor(id) or not args.YFREIndex or not args.YFRECity
-        or not args.YFREPrevious or args.YFREPrevious == args.YFRECity then return end
-    local city = Players[id]:GetCities():FindID(args.YFRECity)
-    local plot = Map.GetPlotByIndex(args.YFREIndex)
-    D.plot("SWAP_BEFORE",plot,"city",args.YFRECity,"before",args.YFREPrevious)
-    if city and city:GetOwner() == id and plot and plot:GetImprovementType() == args.YFREType then
+    D.log("SWAP_VERIFY","id",id,"p",args and args.Yue_CIIndex,"city",args and args.Yue_CICity,"before",args and args.Yue_CIPrevious)
+    if not args or not isMajor(id) or not args.Yue_CIIndex or not args.Yue_CICity
+        or not args.Yue_CIPrevious or args.Yue_CIPrevious == args.Yue_CICity then return end
+    local city = Players[id]:GetCities():FindID(args.Yue_CICity)
+    local plot = Map.GetPlotByIndex(args.Yue_CIIndex)
+    D.plot("SWAP_BEFORE",plot,"city",args.Yue_CICity,"before",args.Yue_CIPrevious)
+    if city and city:GetOwner() == id and plot and plot:GetImprovementType() == args.Yue_CIType then
         adopt(plot,city,"切换")
     end
-    D.plot("SWAP_AFTER",plot,"city",args.YFRECity)
+    D.plot("SWAP_AFTER",plot,"city",args.Yue_CICity)
 end
 
 local function initialPlots(city)
@@ -464,7 +464,7 @@ local function release(plot,pillaged)
         end
         if retained and not assign(plot,sourceCity(data)) then
             D.plot("ASSIGN_FAILED",plot,"phase","return","source",data.source)
-            print("[YFRE] 地块未能归还",plot:GetIndex())
+            print("[Yue_CI] 地块未能归还",plot:GetIndex())
         end
         D.plot("RELEASE_END",plot,"attached",retained,"source",data.source)
     end)
@@ -517,7 +517,7 @@ local function convert(plot, city, data)
     if not row or kind ~= data.kind or plot:GetOwner() ~= id or plot:IsImprovementPillaged() then D.plot("CONVERT_SKIP",plot,"reason","owner-type-or-pillage"); return end
     local source = sourceCity(data)
     if not source or source:GetOwner() ~= id or source:GetID() ~= city:GetID() then D.plot("CONVERT_SKIP",plot,"reason","different-source"); return end
-    local regular = GameInfo.Improvements[(row.ImprovementType:gsub("^IMPROVEMENT_YFRE_", "IMPROVEMENT_"))]
+    local regular = GameInfo.Improvements[(row.ImprovementType:gsub("^IMPROVEMENT_Yue_CI_", "IMPROVEMENT_"))]
     local previous = Cities.GetPlotPurchaseCity(plot)
     if not regular or not previous or previous:GetOwner() ~= id then D.plot("CONVERT_SKIP",plot,"reason","no-target"); return end
 
@@ -534,7 +534,7 @@ local function convert(plot, city, data)
         if ok and sameCity(plot,city) and plot:GetImprovementType() == regular.Index then
             D.plot("CONVERT_OK",plot,"source",data.source,"regular",regular.Index)
             forget(plot,data)
-            print("[YFRE] 设施已转正",id,city:GetID(),plot:GetIndex(),regular.ImprovementType)
+            print("[Yue_CI] 设施已转正",id,city:GetID(),plot:GetIndex(),regular.ImprovementType)
             return
         end
         D.plot("CONVERT_FAILED",plot,"source",data.source,"error",err)
@@ -546,7 +546,7 @@ local function convert(plot, city, data)
             end
         end
         D.plot("ROLLBACK_END",plot)
-        print("[YFRE] 转正未完成",plot:GetIndex(),tostring(err))
+        print("[Yue_CI] 转正未完成",plot:GetIndex(),tostring(err))
     end)
 end
 
@@ -856,7 +856,7 @@ local function checkTreaties(onlyPlayer)
                 local ok,err = pcall(readTreaty,a,b,state.turn,state)
                 if not ok then
                     D.log("DEAL_ERROR","recipient",a,"giver",b,"error",err)
-                    print("[YFRE] 无法核实割让条款",tostring(err))
+                    print("[Yue_CI] 无法核实割让条款",tostring(err))
                 end
             end
             read(ids.a,ids.b)
@@ -901,27 +901,27 @@ end
 
 -- 确认玩家、城市、中心地块和回合仍匹配，过期的同步消息不得写入易主后的城市。
 local function syncOccupation(sender,args)
-    if not args or args.YFRETurn ~= Game.GetCurrentGameTurn() then D.log("OCC_SKIP","reason","stale-turn","p",args and args.YFREIndex); return end
-    local owner,cid,prior = args.YFREOwner,args.YFRECity,args.YFREPrior
-    if not rules.canReport(sender,owner) or not cid or not prior or prior < -1 or prior == owner then D.log("OCC_SKIP","reason","sender-or-args","p",args and args.YFREIndex); return end
-    if prior >= 0 and not Players[prior] then D.log("OCC_SKIP","reason","prior","p",args and args.YFREIndex); return end
+    if not args or args.Yue_CITurn ~= Game.GetCurrentGameTurn() then D.log("OCC_SKIP","reason","stale-turn","p",args and args.Yue_CIIndex); return end
+    local owner,cid,prior = args.Yue_CIOwner,args.Yue_CICity,args.Yue_CIPrior
+    if not rules.canReport(sender,owner) or not cid or not prior or prior < -1 or prior == owner then D.log("OCC_SKIP","reason","sender-or-args","p",args and args.Yue_CIIndex); return end
+    if prior >= 0 and not Players[prior] then D.log("OCC_SKIP","reason","prior","p",args and args.Yue_CIIndex); return end
     local city = Players[owner]:GetCities():FindID(cid)
-    if not city or city:GetOwner() ~= owner then D.log("OCC_SKIP","reason","city","p",args and args.YFREIndex); return end
+    if not city or city:GetOwner() ~= owner then D.log("OCC_SKIP","reason","city","p",args and args.Yue_CIIndex); return end
     local center = centerOf(city)
-    if not center or center:GetIndex() ~= args.YFREIndex or center:GetOwner() ~= owner then D.log("OCC_SKIP","reason","center","p",args and args.YFREIndex); return end
-    if city.IsOccupied and city:IsOccupied() ~= (prior >= 0) then D.log("OCC_SKIP","reason","state","p",args and args.YFREIndex); return end
+    if not center or center:GetIndex() ~= args.Yue_CIIndex or center:GetOwner() ~= owner then D.log("OCC_SKIP","reason","center","p",args and args.Yue_CIIndex); return end
+    if city.IsOccupied and city:IsOccupied() ~= (prior >= 0) then D.log("OCC_SKIP","reason","state","p",args and args.Yue_CIIndex); return end
     local value = table.concat({owner,cid,prior},"|")
-    if center:GetProperty(rules.occupationKey) == value then D.log("OCC_SKIP","reason","duplicate","p",args and args.YFREIndex); return end
+    if center:GetProperty(rules.occupationKey) == value then D.log("OCC_SKIP","reason","duplicate","p",args and args.Yue_CIIndex); return end
     center:SetProperty(rules.occupationKey,value)
     local occupied,previous = rules.snapshot(city)
-    D.log("OCC_SAVED","id",owner,"city",cid,"occ",occupied,"prior",previous,"center",args.YFREIndex)
-    print("[YFRE] 占领状态已同步",args.YFRETurn,owner,cid,occupied,previous)
+    D.log("OCC_SAVED","id",owner,"city",cid,"occ",occupied,"prior",previous,"center",args.Yue_CIIndex)
+    print("[Yue_CI] 占领状态已同步",args.Yue_CITurn,owner,cid,occupied,previous)
     if prior < 0 then
         reviewControl(center)
         checkTreaties(owner)
     end
 end
-GameEvents.YFRE_SyncOccupation.Add(syncOccupation)
+GameEvents.Yue_CI_SyncOccupation.Add(syncOccupation)
 
 Events.DiplomacyMakePeace.Add(onPeace)
 Events.DiplomacyDealEnacted.Add(onDealEnacted)
@@ -945,7 +945,7 @@ Events.CityOccupationChanged.Add(function(id,cityID)
     checkTreaties(id)
 end)
 
-GameEvents.YFRE_AfterSwap.Add(afterSwap)
+GameEvents.Yue_CI_AfterSwap.Add(afterSwap)
 GameEvents.CityBuilt.Add(founded)
 GameEvents.CityConquered.Add(conquered)
 Events.CityAddedToMap.Add(cityAdded)
@@ -964,7 +964,7 @@ Events.PlayerTurnDeactivated.Add(function(id)
     flushRemovals()
     D.pulse("player-end",false)
 end)
-GameEvents.YFRE_BeforeBuild.Add(beforeBuild)
+GameEvents.Yue_CI_BeforeBuild.Add(beforeBuild)
 Events.TurnBegin.Add(function()
     expireFoundings()
     D.log("TURN_BEGIN")
@@ -985,4 +985,4 @@ D.bind("PlayerTurnActivated",function(id)
     D.capital(id)
     D.pulse("player-begin",false)
 end)
-print("[YFRE] 殖民资源开采已载入")
+print("[Yue_CI] Yue Colonial Improvements 已载入")

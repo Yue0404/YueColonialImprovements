@@ -4,5 +4,5 @@ __pycache__/
 *.log
 *.Civ6Save
 .local/
-/YunaForeignResources/ArtDefs/
-/YunaForeignResources/YFRE.dep
+/YueColonialImprovements/ArtDefs/
+/YueColonialImprovements/Yue_CI.dep

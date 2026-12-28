@@ -7,7 +7,7 @@ try:
 except ImportError:
     LuaRuntime = None
 
-TRACE = Path(__file__).resolve().parents[1] / "YunaForeignResources" / "YFRE_Trace.lua"
+TRACE = Path(__file__).resolve().parents[1] / "YueColonialImprovements" / "Yue_CI_Trace.lua"
 
 MOCK = r"""
 lines, callbacks = {}, {}
@@ -56,7 +56,7 @@ class TraceTests(unittest.TestCase):
         return list(self.lua.globals().lines.values())
 
     def test_radius_fallback_and_targeted_event(self):
-        self.lua.execute('local d=YFRETrace("GP"); callbacks.CityTileOwnershipChanged(0,7)')
+        self.lua.execute('local d=Yue_CITrace("GP"); callbacks.CityTileOwnershipChanged(0,7)')
         cities = [s for s in self.output() if "event=CITY " in s]
         self.assertEqual(len(cities), 1)
         self.assertIn("scope=radius3", cities[0])
@@ -65,13 +65,13 @@ class TraceTests(unittest.TestCase):
         self.assertTrue(any("plots=0,1" in s for s in land))
 
     def test_full_list_preferred(self):
-        self.lua.execute('Map.GetCityPlots=function() return {GetPurchasedPlots=function() return {0,1,2} end} end; local d=YFRETrace("GP"); d.city("test",0,7,false,true)')
+        self.lua.execute('Map.GetCityPlots=function() return {GetPurchasedPlots=function() return {0,1,2} end} end; local d=Yue_CITrace("GP"); d.city("test",0,7,false,true)')
         cities = [s for s in self.output() if "event=CITY " in s]
         self.assertIn("scope=full", cities[0])
         self.assertIn("count=3", cities[0])
 
     def test_unavailable_is_not_zero(self):
-        self.lua.execute('Map.GetPlotXYWithRangeCheck=nil; local d=YFRETrace("GP"); d.city("test",0,7,false,true)')
+        self.lua.execute('Map.GetPlotXYWithRangeCheck=nil; local d=Yue_CITrace("GP"); d.city("test",0,7,false,true)')
         cities = [s for s in self.output() if "event=CITY " in s]
         self.assertIn("scope=unavailable", cities[0])
         self.assertIn("count=NA", cities[0])

@@ -1,8 +1,8 @@
 -- 界面与游戏逻辑共用资源匹配表，使用当前局加载后的数据。
-YFRE = { byAction = {}, byIndex = {}, allowed = {} }
-local R = YFRE
+Yue_CI = { byAction = {}, byIndex = {}, allowed = {} }
+local R = Yue_CI
 for row in GameInfo.Improvements() do
-    if string.find(row.ImprovementType, "^IMPROVEMENT_YFRE_") then
+    if string.find(row.ImprovementType, "^IMPROVEMENT_Yue_CI_") then
         R.byAction[row.Hash] = row
         R.byIndex[row.Index] = row
         R.allowed[row.ImprovementType] = {}
@@ -26,7 +26,7 @@ local function unlocked(player, item)
 end
 
 -- 市中心只保留当前控制者的确认结果。换城、易主或原址重建后旧值失效。
-R.occupationKey = "YFRE_OccupationV1"
+R.occupationKey = "Yue_CI_OccupationV1"
 function R.snapshot(city)
     local center = Map.GetPlot(city:GetX(),city:GetY())
     local value = center and center:GetProperty(R.occupationKey)
